@@ -22,8 +22,8 @@
 
 namespace Config {
 
-#define CONFIG_VERSION_STRING           "@AirPodsDesktop_VERSION_MAJOR@.@AirPodsDesktop_VERSION_MINOR@.@AirPodsDesktop_VERSION_PATCH@"
-#define CONFIG_WINRC_VERSION_NUMBERS    @AirPodsDesktop_VERSION_MAJOR@, @AirPodsDesktop_VERSION_MINOR@, @AirPodsDesktop_VERSION_PATCH@, 0
+#define CONFIG_VERSION_STRING           "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@"
+#define CONFIG_WINRC_VERSION_NUMBERS    @PROJECT_VERSION_MAJOR@, @PROJECT_VERSION_MINOR@, @PROJECT_VERSION_PATCH@, 0
 #define CONFIG_WINRC_VERSION_STRING     CONFIG_VERSION_STRING ".0"
 #define CONFIG_PROGRAM_NAME             "@PROJECT_NAME@"
 #define CONFIG_DESCRIPTION              "@PROJECT_DESCRIPTION@"
@@ -37,7 +37,7 @@ namespace Config {
 #define CONFIG_URL_ISSUES               CONFIG_URL_UPSTREAM_REPO "/issues"
 #define CONFIG_URL_RELEASES             CONFIG_URL_REPO "/releases"
 #define CONFIG_URL_LICENSE              CONFIG_URL_REPO "/blob/main/LICENSE"
-#define CONFIG_RELEASE_TAG_PREFIX       "@APD_RELEASE_TAG_PREFIX@"
+#define CONFIG_RELEASE_TAG_PREFIX       "v"
 #define CONFIG_URL_CURRENT_RELEASE      CONFIG_URL_RELEASES "/tag/" CONFIG_RELEASE_TAG_PREFIX CONFIG_VERSION_STRING
 
 constexpr inline auto ProgramName = CONFIG_PROGRAM_NAME;
@@ -55,9 +55,9 @@ constexpr inline auto TranslationLocales = "@APD_TRANSLATION_LOCALES@";
 
 namespace Version {
 
-constexpr inline uint32_t Major = @AirPodsDesktop_VERSION_MAJOR@;
-constexpr inline uint32_t Minor = @AirPodsDesktop_VERSION_MINOR@;
-constexpr inline uint32_t Patch = @AirPodsDesktop_VERSION_PATCH@;
+constexpr inline uint32_t Major = @PROJECT_VERSION_MAJOR@;
+constexpr inline uint32_t Minor = @PROJECT_VERSION_MINOR@;
+constexpr inline uint32_t Patch = @PROJECT_VERSION_PATCH@;
 
 constexpr inline auto String = CONFIG_VERSION_STRING;
 

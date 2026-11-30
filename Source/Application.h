@@ -22,12 +22,14 @@
 #include <SingleApplication>
 
 #include <QLocale>
+#include <optional>
+
 #include <QTranslator>
 
 #include "Core/Settings.h"
 #include "Opts.h"
 
-namespace Core::AirPods {
+namespace Core::Buds {
 class Manager;
 }
 
@@ -93,14 +95,15 @@ private:
     std::unique_ptr<Gui::TrayIcon> _trayIcon;
     std::unique_ptr<Gui::TaskbarStatus> _taskbarStatus;
     std::unique_ptr<Gui::MainWindow> _mainWindow;
-    std::unique_ptr<Core::AirPods::Manager> _airPodsManager;
+    std::unique_ptr<Core::Buds::Manager> _budsManager;
     std::unique_ptr<Core::LowAudioLatency::Controller> _lowAudioLatencyController;
     std::unique_ptr<Core::AutoStart::Service> _autoStartService;
+    std::optional<bool> _hasBoundDevices;
 
     void InitSettings(Core::Settings::LoadResult loadResult);
     void FirstTimeUse();
 
-    void ConnectAirPodsManager();
+    void ConnectBudsManager();
     void ConnectGuiComponents();
 
     void SetTranslator(const QLocale &locale);
@@ -111,8 +114,8 @@ private:
     void OnAutoRunChanged(bool enable) override;
     void OnLowAudioLatencyChanged(bool enable) override;
     void OnAutomaticEarDetectionChanged(bool enable) override;
-    void OnRssiMinChanged(int16_t rssiMin) override;
-    void OnDeviceAddressChanged(uint64_t address) override;
+    void OnBoundDevicesChanged(const QString &boundDevices) override;
+    void OnDeviceColorsChanged(const QString &deviceColors) override;
     void OnTrayIconBatteryChanged(Core::Settings::TrayIconBatteryBehavior behavior) override;
     void OnTrayQuickConnectEnabledChanged(bool enable) override;
     void OnAudioAutoConnectEnabledChanged(bool enable) override;

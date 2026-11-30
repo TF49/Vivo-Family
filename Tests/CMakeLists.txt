@@ -1,11 +1,14 @@
-add_executable(
-    AirPodsDomainTests
 
-    AirPodsDomainTests.cpp
+
+add_executable(
+    BudsDomainTests
+
+    BudsDomainTests.cpp
+    ${CMAKE_SOURCE_DIR}/Source/Resource/Resource.qrc
 )
 
 target_link_libraries(
-    AirPodsDomainTests
+    BudsDomainTests
 
     PRIVATE
     apd_core
@@ -13,15 +16,12 @@ target_link_libraries(
     Qt6::Test
 )
 
-target_include_directories(AirPodsDomainTests PRIVATE "${CMAKE_SOURCE_DIR}")
-
-# The animations ship in Animations.rcc, not in this executable, so resource checks read the
-# source tree instead.
+target_include_directories(BudsDomainTests PRIVATE "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(
-    AirPodsDomainTests PRIVATE APD_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    BudsDomainTests PRIVATE APD_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 
-add_test(NAME AirPodsDomainTests COMMAND AirPodsDomainTests)
+add_test(NAME BudsDomainTests COMMAND BudsDomainTests)
 
 add_executable(QuickConnectTests QuickConnectTests.cpp)
 
@@ -38,32 +38,11 @@ target_include_directories(QuickConnectTests PRIVATE "${CMAKE_SOURCE_DIR}")
 
 add_test(NAME QuickConnectTests COMMAND QuickConnectTests)
 
-add_executable(AnimationViewTests AnimationViewTests.cpp)
+# Creates widgets: needs an interactive desktop. Also writes popup previews to Binary/popup-preview.
+add_executable(PopupTests PopupTests.cpp ${CMAKE_SOURCE_DIR}/Source/Resource/Resource.qrc)
 
 target_link_libraries(
-    AnimationViewTests
-
-    PRIVATE
-    apd_gui
-    Qt6::Multimedia
-    Qt6::Test
-    Qt6::Widgets
-)
-
-target_include_directories(AnimationViewTests PRIVATE "${CMAKE_SOURCE_DIR}")
-target_compile_definitions(
-    AnimationViewTests
-    PRIVATE
-    APD_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-    APD_BINARY_DIR="${CMAKE_BINARY_DIR}"
-)
-
-add_test(NAME AnimationViewTests COMMAND AnimationViewTests)
-
-add_executable(UiRenderingTests UiRenderingTests.cpp ${CMAKE_SOURCE_DIR}/Source/Resource/Resource.qrc)
-
-target_link_libraries(
-    UiRenderingTests
+    PopupTests
 
     PRIVATE
     apd_gui
@@ -71,40 +50,13 @@ target_link_libraries(
     Qt6::Widgets
 )
 
-target_include_directories(UiRenderingTests PRIVATE "${CMAKE_SOURCE_DIR}")
-target_compile_definitions(UiRenderingTests PRIVATE APD_BINARY_DIR="${CMAKE_BINARY_DIR}")
-add_dependencies(UiRenderingTests apd_translations apd_animations)
+target_include_directories(PopupTests PRIVATE "${CMAKE_SOURCE_DIR}")
+target_compile_definitions(PopupTests PRIVATE APD_BINARY_DIR="${CMAKE_BINARY_DIR}")
+add_dependencies(PopupTests apd_translations)
 
-add_test(NAME UiRenderingTests COMMAND UiRenderingTests)
-foreach(scale_factor 1 1.25 1.5 2)
-    string(REPLACE "." "_" scale_suffix "${scale_factor}")
-    add_test(
-        NAME MainWindowRenderingScale${scale_suffix}
-        COMMAND UiRenderingTests MainWindowElidesLongDeviceNames
-    )
-    set_tests_properties(
-        MainWindowRenderingScale${scale_suffix}
-        PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=${scale_factor}"
-    )
-    add_test(
-        NAME AirPods5RenderingScale${scale_suffix}
-        COMMAND UiRenderingTests MainWindowRendersAirPods5
-    )
-    set_tests_properties(
-        AirPods5RenderingScale${scale_suffix}
-        PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=${scale_factor}"
-    )
-    add_test(
-        NAME NotificationRenderingScale${scale_suffix}
-        COMMAND UiRenderingTests NotificationCardSharesTheTitleRowWithClose
-    )
-    set_tests_properties(
-        NotificationRenderingScale${scale_suffix}
-        PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=${scale_factor}"
-    )
-endforeach()
+add_test(NAME PopupTests COMMAND PopupTests)
 
-foreach(test_target AirPodsDomainTests QuickConnectTests AnimationViewTests UiRenderingTests)
+foreach(test_target BudsDomainTests QuickConnectTests PopupTests)
     add_custom_command(
         TARGET ${test_target}
         POST_BUILD

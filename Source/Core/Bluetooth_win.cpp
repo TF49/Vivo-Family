@@ -21,8 +21,6 @@
 #include <thread>
 
 #include "../Logger.h"
-#include "AppleCP.h"
-#include "Debug.h"
 #include "OS/Windows.h"
 
 namespace Core::Bluetooth {
@@ -31,10 +29,7 @@ using namespace std::placeholders;
 
 using namespace WinrtFoundation;
 using namespace WinrtBluetooth;
-using namespace WinrtBluetoothAdv;
 using namespace WinrtDevicesEnumeration;
-
-using namespace Core::Debug;
 
 //////////////////////////////////////////////////
 // Device
@@ -74,12 +69,13 @@ Device &Device::operator=(Device &&rhs) noexcept
 
 uint64_t Device::GetAddress() const
 {
-    return _device->BluetoothAddress();
+    // A moved-from device has nothing to ask.
+    return _device.has_value() ? _device->BluetoothAddress() : 0;
 }
 
 std::string Device::GetName() const
 {
-    return winrt::to_string(_device->Name());
+    return _device.has_value() ? winrt::to_string(_device->Name()) : std::string{};
 }
 
 uint16_t Device::GetVendorId() const
@@ -94,7 +90,7 @@ uint16_t Device::GetProductId() const
 
 DeviceState Device::GetConnectionState() const
 {
-    return _device->ConnectionStatus() == BluetoothConnectionStatus::Connected
+    return _device.has_value() && _device->ConnectionStatus() == BluetoothConnectionStatus::Connected
                ? DeviceState::Connected
                : DeviceState::Disconnected;
 }
@@ -275,157 +271,4 @@ std::optional<Device> FindDevice(uint64_t address)
 }
 } // namespace DeviceManager
 
-//////////////////////////////////////////////////
-// AdvertisementWatcher
-//
-
-AdvertisementWatcher::AdvertisementWatcher()
-{
-    _bleWatcher.Received(std::bind(&AdvertisementWatcher::OnReceived, this, _2));
-    _bleWatcher.Stopped(std::bind(&AdvertisementWatcher::OnStopped, this, _2));
-}
-
-AdvertisementWatcher::~AdvertisementWatcher()
-{
-    if (!_stop) {
-        _destroy = true;
-        Stop();
-        std::unique_lock<std::mutex> lock{_conVarMutex};
-        _destroyConVar.wait_for(lock, 1s);
-    }
-}
-
-bool AdvertisementWatcher::Start()
-{
-    try {
-        _stop = false;
-        _lastStartTime = std::chrono::steady_clock::now();
-
-        std::lock_guard<std::mutex> lock{_mutex};
-        _bleWatcher.Start();
-        LOG(Info, "Bluetooth AdvWatcher start succeeded.");
-        CbStateChanged().Invoke(State::Started, std::nullopt);
-        return true;
-    }
-    catch (const OS::Windows::Winrt::Exception &ex) {
-        LOG(Warn, "Start adv watcher exception: {}", Helper::ToString(ex));
-        return false;
-    }
-}
-
-bool AdvertisementWatcher::Stop()
-{
-    try {
-        _stop = true;
-        _stopConVar.notify_all();
-
-        std::lock_guard<std::mutex> lock{_mutex};
-        _bleWatcher.Stop();
-        LOG(Info, "Bluetooth AdvWatcher stop succeeded.");
-        return true;
-    }
-    catch (const OS::Windows::Winrt::Exception &ex) {
-        LOG(Warn, "Stop adv watcher exception: {}", Helper::ToString(ex));
-        return false;
-    }
-}
-
-void AdvertisementWatcher::OnReceived(const BluetoothLEAdvertisementReceivedEventArgs &args)
-{
-    ReceivedData receivedData;
-
-    receivedData.rssi = args.RawSignalStrengthInDBm();
-    receivedData.timestamp = args.Timestamp();
-    receivedData.address = args.BluetoothAddress();
-
-    const auto &manufacturerDataArray = args.Advertisement().ManufacturerData();
-    for (uint32_t i = 0; i < manufacturerDataArray.Size(); ++i) {
-        const auto &manufacturerData = manufacturerDataArray.GetAt(i);
-        const auto companyId = manufacturerData.CompanyId();
-
-#if defined APD_DEBUG
-        auto overrideAdv = DebugConfig::GetInstance().GetOverrideAdv();
-        if (overrideAdv.has_value()) {
-            LOG(Trace, "Adv override: {}", Helper::ToString(overrideAdv.value()));
-            receivedData.manufacturerDataMap.insert_or_assign(
-                AppleCP::VendorId, std::move(overrideAdv.value()));
-            break;
-        }
-#endif
-
-        if (companyId != AppleCP::VendorId) {
-            continue;
-        }
-
-        const auto &data = manufacturerData.Data();
-
-        receivedData.manufacturerDataMap.try_emplace(
-            companyId, data.data(), data.data() + data.Length());
-    }
-
-    if (receivedData.manufacturerDataMap.empty()) {
-        return;
-    }
-
-    std::lock_guard<std::mutex> lock{_mutex};
-    CbReceived().Invoke(receivedData);
-}
-
-void AdvertisementWatcher::OnStopped(const BluetoothLEAdvertisementWatcherStoppedEventArgs &args)
-{
-    static std::unordered_map<BluetoothError, std::string> errorReasons = {
-        {BluetoothError::Success, "Success"},
-        {BluetoothError::RadioNotAvailable, "RadioNotAvailable"},
-        {BluetoothError::ResourceInUse, "ResourceInUse"},
-        {BluetoothError::DeviceNotConnected, "DeviceNotConnected"},
-        {BluetoothError::OtherError, "OtherError"},
-        {BluetoothError::DisabledByPolicy, "DisabledByPolicy"},
-        {BluetoothError::NotSupported, "NotSupported"},
-        {BluetoothError::DisabledByUser, "DisabledByUser"},
-        {BluetoothError::ConsentRequired, "ConsentRequired"},
-        {BluetoothError::TransportNotSupported, "TransportNotSupported"},
-    };
-
-    std::unique_lock<std::mutex> lock{_mutex};
-    auto status = _bleWatcher.Status();
-    lock.unlock();
-
-    auto errorCode = args.Error();
-    std::optional<std::string> optError;
-
-    if (errorCode == BluetoothError::Success &&
-        status != BluetoothLEAdvertisementWatcherStatus::Aborted)
-    {
-        optError = std::nullopt;
-    }
-    else {
-        std::string info;
-
-        if (status == BluetoothLEAdvertisementWatcherStatus::Aborted) {
-            info = "Aborted";
-        }
-        else {
-            auto reasonIter = errorReasons.find(errorCode);
-            if (reasonIter != errorReasons.end()) {
-                info = (*reasonIter).second;
-            }
-            else {
-                info = "Unknown error (" + std::to_string((uint32_t)errorCode) + ")";
-            }
-        }
-        optError = std::move(info);
-    }
-
-    CbStateChanged().Invoke(State::Stopped, optError);
-
-    if (!_destroy) {
-        do {
-            std::unique_lock<std::mutex> lock{_conVarMutex};
-            _stopConVar.wait_until(lock, _lastStartTime.load() + kRetryInterval);
-        } while (!_stop && !Start());
-    }
-    else {
-        _destroyConVar.notify_all();
-    }
-}
 } // namespace Core::Bluetooth

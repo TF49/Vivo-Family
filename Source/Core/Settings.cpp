@@ -107,20 +107,21 @@ void OnApply_automatic_ear_detection(const Fields &newFields)
     });
 }
 
-void OnApply_rssi_min(const Fields &newFields)
+void OnApply_bound_devices(const Fields &newFields)
 {
-    LOG(Info, "OnApply_rssi_min: {}", newFields.rssi_min);
-
-    Impl::NotifyApplyObserver(
-        [&](ApplyObserver &observer) { observer.OnRssiMinChanged(newFields.rssi_min); });
-}
-
-void OnApply_device_address(const Fields &newFields)
-{
-    LOG(Info, "OnApply_device_address: {}", LogSensitiveData(newFields.device_address));
+    LOG(Info, "OnApply_bound_devices: {}", LogSensitiveData(newFields.bound_devices));
 
     Impl::NotifyApplyObserver([&](ApplyObserver &observer) {
-        observer.OnDeviceAddressChanged(newFields.device_address);
+        observer.OnBoundDevicesChanged(newFields.bound_devices);
+    });
+}
+
+void OnApply_device_colors(const Fields &newFields)
+{
+    LOG(Info, "OnApply_device_colors: {}", LogSensitiveData(newFields.device_colors));
+
+    Impl::NotifyApplyObserver([&](ApplyObserver &observer) {
+        observer.OnDeviceColorsChanged(newFields.device_colors);
     });
 }
 

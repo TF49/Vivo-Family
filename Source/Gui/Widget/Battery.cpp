@@ -18,9 +18,16 @@
 
 #include "Battery.h"
 
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
 #include <QPainter>
 #include <QtMath>
 #include <QPainterPath>
+#include <QTimer>
+
+#include "../Motion.h"
 
 namespace Gui::Widget {
 
@@ -33,6 +40,147 @@ Battery::Battery(QWidget *parent) : QWidget{parent}
     setFont(currFont);
 
     setBatterySize(30, 13);
+
+    // Runs linearly; `startSweep` shapes the motion so it can wait before it moves.
+    _sweep.setStartValue(0.0);
+    _sweep.setEndValue(1.0);
+    connect(&_sweep, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        const qreal t = std::clamp(
+            (v.toReal() - _sweepDelayShare) / (std::max)(1.0 - _sweepDelayShare, 0.001), 0.0, 1.0);
+        static const QEasingCurve curve = Motion::Enter();
+        _displayValue =
+            _sweepFrom + (static_cast<qreal>(_value) - _sweepFrom) * curve.valueForProgress(t);
+        update();
+    });
+
+    _boltPop.setDuration(420);
+    _boltPop.setStartValue(0.0);
+    _boltPop.setEndValue(1.0);
+    _boltPop.setEasingCurve(Motion::Pop());
+    connect(&_boltPop, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        _boltScale = v.toReal();
+        update();
+    });
+
+    // A slow breath while charging, like the light on a charging case.
+    _boltBreathing.setDuration(1800);
+    _boltBreathing.setLoopCount(-1);
+    _boltBreathing.setKeyValueAt(0.0, 1.0);
+    _boltBreathing.setKeyValueAt(0.5, 0.45);
+    _boltBreathing.setKeyValueAt(1.0, 1.0);
+    _boltBreathing.setEasingCurve(Motion::Breathe());
+    connect(&_boltBreathing, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        _boltBreath = v.toReal();
+        update();
+    });
+
+    // Two beats: sin^2 peaks twice between 0 and 1.
+    _alarmPulse.setDuration(1100);
+    _alarmPulse.setStartValue(0.0);
+    _alarmPulse.setEndValue(1.0);
+    connect(&_alarmPulse, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        const qreal s = std::sin(2.0 * std::numbers::pi * v.toReal());
+        _alarmLevel = s * s;
+        update();
+    });
+    connect(&_alarmPulse, &QVariantAnimation::finished, this, [this] {
+        _alarmLevel = 0.0;
+        update();
+    });
+
+    _introBolt.setSingleShot(true);
+    connect(&_introBolt, &QTimer::timeout, this, [this] {
+        _boltPop.stop();
+        _boltScale = 1.0;
+        if (_isCharging && animates()) {
+            _boltScale = 0.0;
+            _boltPop.start();
+        }
+        update();
+    });
+    _introAlarm.setSingleShot(true);
+    connect(&_introAlarm, &QTimer::timeout, this, [this] {
+        if (_value <= _alarmValue && !_isCharging && animates()) {
+            _alarmPulse.start();
+        }
+    });
+}
+
+bool Battery::animates() const
+{
+    return _animated && _shape == Shape::Ring && Motion::Enabled();
+}
+
+void Battery::setAnimated(bool animated)
+{
+    _animated = animated;
+    if (!animates()) {
+        _sweep.stop();
+        _boltPop.stop();
+        _alarmPulse.stop();
+        _introBolt.stop();
+        _introAlarm.stop();
+        _displayValue = _value;
+        _boltScale = 1.0;
+        _alarmLevel = 0.0;
+    }
+    updateBreathing();
+    update();
+}
+
+void Battery::playIntro(int delayMs)
+{
+    if (!animates()) {
+        return;
+    }
+    startSweep(0.0, delayMs);
+    _introBolt.stop();
+    _introAlarm.stop();
+    if (_isCharging) {
+        _boltPop.stop();
+        _boltScale = 0.0;
+        // The bolt lands as the arc arrives.
+        _introBolt.start(delayMs + Motion::kEmphasis / 2);
+    }
+    if (_value <= _alarmValue && !_isCharging) {
+        _introAlarm.start(delayMs + Motion::kEmphasis);
+    }
+}
+
+void Battery::startSweep(qreal from, int delayMs)
+{
+    _sweep.stop();
+    _sweepFrom = from;
+    _displayValue = from;
+    const int total = delayMs + Motion::kEmphasis;
+    _sweepDelayShare = static_cast<qreal>(delayMs) / total;
+    _sweep.setDuration(total);
+    _sweep.start();
+    update();
+}
+
+void Battery::updateBreathing()
+{
+    const bool breathe = _isCharging && animates() && isVisible();
+    if (breathe && _boltBreathing.state() != QAbstractAnimation::Running) {
+        _boltBreathing.start();
+    }
+    else if (!breathe) {
+        _boltBreathing.stop();
+        _boltBreath = 1.0;
+    }
+}
+
+void Battery::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    updateBreathing();
+}
+
+void Battery::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    updateBreathing();
 }
 
 void Battery::paintEvent(QPaintEvent *event)
@@ -83,16 +231,34 @@ void Battery::paintRing(QPainter &painter)
     const qreal diameter = qMin(_batterySize.width(), _batterySize.height());
     const qreal penWidth = qMax(diameter * 0.09, 2.0);
     const QRectF ringRect{
-        (width() - diameter) / 2.0 + penWidth / 2.0, penWidth / 2.0, diameter - penWidth,
-        diameter - penWidth};
+        (width() - diameter) / 2.0 + penWidth / 2.0, kRingHaloRoom + penWidth / 2.0,
+        diameter - penWidth, diameter - penWidth};
 
+    painter.save();
+    if (_alarmLevel > 0.0) {
+        // The low-battery beat: the ring swells and a halo of the alarm colour flares behind it.
+        const QPointF center = ringRect.center();
+        QColor halo = _alarmColor;
+        halo.setAlphaF(0.22 * _alarmLevel);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(halo);
+        const qreal haloRadius = diameter / 2.0 + penWidth * 1.2 * _alarmLevel;
+        painter.drawEllipse(center, haloRadius, haloRadius);
+
+        const qreal scale = 1.0 + 0.06 * _alarmLevel;
+        painter.translate(center);
+        painter.scale(scale, scale);
+        painter.translate(-center);
+    }
     drawRingTrack(painter, ringRect, penWidth);
     drawRingProgress(painter, ringRect, penWidth);
     drawRingBolt(painter, ringRect);
+    painter.restore();
 
     if (_isShowText) {
         const QFontMetricsF metrics{getRingLabelFont()};
-        const QRectF labelRect{0.0, diameter + _textPadding, (qreal)width(), metrics.height()};
+        const QRectF labelRect{
+            0.0, kRingHaloRoom + diameter + _textPadding, (qreal)width(), metrics.height()};
         drawRingLabel(painter, labelRect);
     }
 }
@@ -112,14 +278,14 @@ void Battery::drawRingTrack(QPainter &painter, const QRectF &rect, qreal penWidt
 
 void Battery::drawRingProgress(QPainter &painter, const QRectF &rect, qreal penWidth)
 {
-    if (_value <= _minValue || _maxValue <= _minValue) {
+    if (_displayValue <= _minValue || _maxValue <= _minValue) {
         return;
     }
 
     painter.save();
     {
         const qreal fraction =
-            qBound(0.0, qreal(_value - _minValue) / qreal(_maxValue - _minValue), 1.0);
+            qBound(0.0, (_displayValue - _minValue) / qreal(_maxValue - _minValue), 1.0);
         // Qt angles are in 1/16 degree, counter-clockwise; start at 12 o'clock and go clockwise.
         constexpr int kStartAngle = 90 * 16;
         const int spanAngle = -qRound(fraction * 360.0 * 16.0);
@@ -133,17 +299,18 @@ void Battery::drawRingProgress(QPainter &painter, const QRectF &rect, qreal penW
 
 void Battery::drawRingBolt(QPainter &painter, const QRectF &rect)
 {
-    if (!_isCharging) {
+    if (!_isCharging || _boltScale <= 0.0) {
         return;
     }
 
     painter.save();
     {
-        const qreal boltHeight = rect.height() * 0.5;
+        const qreal boltHeight = rect.height() * 0.5 * _boltScale;
         const qreal boltWidth = boltHeight * 0.62;
         const QRectF boltRect{
             rect.center().x() - boltWidth / 2.0, rect.center().y() - boltHeight / 2.0, boltWidth,
             boltHeight};
+        painter.setOpacity(painter.opacity() * _boltBreath);
         drawChargingGlyph(painter, boltRect, getLevelColor());
     }
     painter.restore();
@@ -155,13 +322,14 @@ void Battery::drawRingLabel(QPainter &painter, const QRectF &rect)
     {
         const QFont font = getRingLabelFont();
         const QFontMetricsF metrics{font};
-        const QString text = QString{"%1%"}.arg(_value);
+        // Counts along with the arc.
+        const QString text = QString{"%1%"}.arg(qRound(_displayValue));
         const qreal badgeWidth = getRingBadgeWidth(metrics);
         const qreal textWidth = metrics.horizontalAdvance(text);
         const qreal left = rect.center().x() - (badgeWidth + textWidth) / 2.0;
 
         if (badgeWidth > 0.0) {
-            const qreal side = metrics.height() * 0.78;
+            const qreal side = metrics.height() * kBadgeShare;
             drawBadge(painter, QRectF{left, rect.center().y() - side / 2.0, side, side});
         }
 
@@ -187,8 +355,8 @@ void Battery::drawBadge(QPainter &painter, const QRectF &rect)
         case Badge::Right: {
             painter.drawEllipse(rect);
             QFont letter = getRingLabelFont();
-            letter.setBold(true);
-            letter.setPointSizeF(letter.pointSizeF() * 0.62);
+            letter.setWeight(QFont::Bold);
+            letter.setPointSizeF(letter.pointSizeF() * 0.64);
             painter.setFont(letter);
             painter.setPen(cutout);
             painter.drawText(rect, Qt::AlignCenter, _badge == Badge::Left ? "L" : "R");
@@ -202,8 +370,10 @@ void Battery::drawBadge(QPainter &painter, const QRectF &rect)
             painter.drawRoundedRect(box, boxHeight * 0.28, boxHeight * 0.28);
             painter.setBrush(cutout);
             const qreal seam = qMax(boxHeight * 0.12, 1.0);
-            painter.drawRect(QRectF{
-                box.left() + seam, box.top() + boxHeight * 0.32, box.width() - seam * 2.0, seam});
+            painter.drawRect(
+                QRectF{
+                    box.left() + seam, box.top() + boxHeight * 0.32, box.width() - seam * 2.0,
+                    seam});
             break;
         }
         case Badge::None:
@@ -236,15 +406,17 @@ void Battery::drawChargingGlyph(QPainter &painter, const QRectF &rect, const QCo
 
 QFont Battery::getRingLabelFont() const
 {
-    // iOS labels the rings in regular weight; the bold widget font is for the bar's text.
+    // Medium rather than the bar's bold, with tabular figures so a counting number keeps still.
     QFont font = this->font();
-    font.setBold(false);
+    font.setWeight(QFont::Medium);
+    font.setFeature(QFont::Tag{"tnum"}, 1);
     return font;
 }
 
 qreal Battery::getRingBadgeWidth(const QFontMetricsF &metrics) const
 {
-    return _badge == Badge::None ? 0.0 : metrics.height() * 0.78 + metrics.horizontalAdvance(" ");
+    return _badge == Badge::None ? 0.0
+                                 : metrics.height() * kBadgeShare + metrics.horizontalAdvance(" ");
 }
 
 QColor Battery::getLevelColor() const
@@ -379,6 +551,7 @@ void Battery::setShape(Shape shape)
         return;
     }
     _shape = shape;
+    setAnimated(_animated);
     updateFixedSize();
 }
 
@@ -506,7 +679,18 @@ void Battery::setValue(ValueType value)
         return;
     }
 
+    const auto previous = _value;
     _value = value;
+    if (animates() && isVisible()) {
+        startSweep(_displayValue, 0);
+        // Crossing down into the alarm range is worth one beat, never a loop.
+        if (previous > _alarmValue && _value <= _alarmValue && !_isCharging) {
+            _alarmPulse.start();
+        }
+    }
+    else if (!isSweeping()) {
+        _displayValue = _value;
+    }
     update();
 
     Q_EMIT valueChanged(_value);
@@ -590,6 +774,13 @@ void Battery::setCharging(bool value)
         return;
     }
     _isCharging = value;
+    _boltPop.stop();
+    _boltScale = 1.0;
+    if (_isCharging && animates() && isVisible()) {
+        _boltScale = 0.0;
+        _boltPop.start();
+    }
+    updateBreathing();
     update();
 
     Q_EMIT chargingStateChanged(_isCharging);
@@ -601,7 +792,8 @@ void Battery::setShowText(bool value)
         return;
     }
     _isShowText = value;
-    update();
+    // The label takes room below the gauge: without it the widget is only as tall as the gauge.
+    updateFixedSize();
 }
 
 void Battery::setTextPadding(qreal value)
@@ -610,7 +802,7 @@ void Battery::setTextPadding(qreal value)
         return;
     }
     _textPadding = value;
-    update();
+    updateFixedSize();
 }
 
 void Battery::setBatterySize(int width, int height)
@@ -627,7 +819,9 @@ void Battery::updateFixedSize()
         const qreal labelWidth = getRingBadgeWidth(metrics) + metrics.horizontalAdvance("100%");
         setFixedSize(
             qCeil(qMax(diameter, labelWidth)),
-            qCeil(diameter + (_isShowText ? (_textPadding + metrics.height()) : 0.0)));
+            qCeil(
+                kRingHaloRoom + diameter +
+                (_isShowText ? (_textPadding + metrics.height()) : 0.0)));
     }
     else {
         QFontMetrics fontMetrics{this->fontMetrics()};

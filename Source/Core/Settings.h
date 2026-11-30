@@ -48,8 +48,8 @@ public:
     virtual void OnAutoRunChanged(bool enable) = 0;
     virtual void OnLowAudioLatencyChanged(bool enable) = 0;
     virtual void OnAutomaticEarDetectionChanged(bool enable) = 0;
-    virtual void OnRssiMinChanged(int16_t rssiMin) = 0;
-    virtual void OnDeviceAddressChanged(uint64_t address) = 0;
+    virtual void OnBoundDevicesChanged(const QString &boundDevices) = 0;
+    virtual void OnDeviceColorsChanged(const QString &deviceColors) = 0;
     virtual void OnTrayIconBatteryChanged(TrayIconBatteryBehavior behavior) = 0;
     virtual void OnTrayQuickConnectEnabledChanged(bool enable) = 0;
     virtual void OnAudioAutoConnectEnabledChanged(bool enable) = 0;
@@ -71,17 +71,19 @@ void SetRepository(std::unique_ptr<Repository> repository);
     callback(bool, auto_run, {false}, Impl::OnApply(&OnApply_auto_run))                            \
     callback(bool, low_audio_latency, {false},                                                     \
         Impl::OnApply(&OnApply_low_audio_latency),                                                 \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Keeps the audio device awake while your AirPods are connected so short sounds start immediately. This may produce audible hiss and use more battery.")}) \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Keeps the audio device awake while your earbuds are connected so short sounds start immediately. This may produce audible hiss and use more battery.")}) \
     callback(bool, automatic_ear_detection, {true},                                                \
         Impl::OnApply(&OnApply_automatic_ear_detection),                                           \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "It automatically pauses or resumes media when your AirPods are taken out or put in your ears.")}) \
-    callback(QString, skipped_version, {})                                                         \
-    callback(int16_t, rssi_min, {-80}, Impl::OnApply(&OnApply_rssi_min))                           \
-    callback(bool, reduce_loud_sounds, {false}, Impl::Deprecated())                                \
-    callback(uint32_t, loud_volume_level, {40}, Impl::Deprecated())                                \
-    callback(uint64_t, device_address, {0},                                                        \
-        Impl::OnApply(&OnApply_device_address),                                                    \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "It automatically pauses or resumes media when your earbuds are taken out or put in your ears.")}) \
+    callback(uint64_t, device_address, {0}, Impl::Deprecated())                                    \
+    callback(QString, bound_devices, {},                                                           \
+        Impl::OnApply(&OnApply_bound_devices),                                                     \
         Impl::Sensitive{})                                                                         \
+    callback(QString, device_colors, {},                                                           \
+        Impl::OnApply(&OnApply_device_colors),                                                     \
+        Impl::Sensitive{})                                                                         \
+    callback(bool, low_battery_alert, {true},                                                      \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows a notification once when an earbud or the case drops to 20% or below.")}) \
     callback(TrayIconBatteryBehavior, tray_icon_battery, {TrayIconBatteryBehavior::Disable},       \
         Impl::OnApply(&OnApply_tray_icon_battery))                                                 \
     callback(bool, tray_quick_connect_enabled, {false},                                            \
@@ -100,8 +102,8 @@ void SetRepository(std::unique_ptr<Repository> repository);
         Impl::Sensitive{})                                                                          \
     callback(TaskbarStatusBehavior, battery_on_taskbar, {TaskbarStatusBehavior::Disable},          \
         Impl::OnApply(&OnApply_battery_on_taskbar))                                                \
-    callback(bool, popup_on_lid_open, {true},                                                      \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.")})
+    callback(bool, popup_on_connect, {true},                                                       \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when your earbuds connect, without taking focus from the app in use. When off, open it from the tray icon.")})
 // clang-format on
 
 struct Fields {
@@ -260,8 +262,8 @@ void OnApply_appearance_mode(const Fields &newFields);
 void OnApply_auto_run(const Fields &newFields);
 void OnApply_low_audio_latency(const Fields &newFields);
 void OnApply_automatic_ear_detection(const Fields &newFields);
-void OnApply_rssi_min(const Fields &newFields);
-void OnApply_device_address(const Fields &newFields);
+void OnApply_bound_devices(const Fields &newFields);
+void OnApply_device_colors(const Fields &newFields);
 void OnApply_tray_icon_battery(const Fields &newFields);
 void OnApply_tray_quick_connect_enabled(const Fields &newFields);
 void OnApply_audio_auto_connect_enabled(const Fields &newFields);

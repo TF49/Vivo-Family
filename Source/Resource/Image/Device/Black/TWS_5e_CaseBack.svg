@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100">
+  <defs>
+    <linearGradient id="klid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A4E55"/><stop offset="1" stop-color="#141518"/>
+    </linearGradient>
+    <linearGradient id="kcradle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A3E45"/><stop offset="1" stop-color="#121315"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 42 C4 22 27 9 60 9 C93 9 116 22 116 42 Z" fill="url(#klid)" stroke="#0E0F11" stroke-width="1"/>
+  <path d="M12 42 C13 27 33 16 60 16 C87 16 107 27 108 42 Z" fill="#121315"/>
+  <ellipse cx="60" cy="24" rx="20" ry="5" fill="#FFFFFF" opacity="0.06"/>
+  <path d="M6 36 C6 34 8 33 10 33 H110 C112 33 114 34 114 36 V46 H6 Z" fill="url(#kcradle)"/>
+  <ellipse cx="38" cy="40" rx="14.5" ry="5" fill="#0D0F11"/>
+  <ellipse cx="82" cy="40" rx="14.5" ry="5" fill="#0D0F11"/>
+</svg>

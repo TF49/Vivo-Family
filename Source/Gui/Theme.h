@@ -25,9 +25,11 @@
 #include <QLocale>
 #include <QObject>
 #include <QPalette>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 
+class QPainter;
 class QWidget;
 
 namespace Gui::Theme {
@@ -42,6 +44,12 @@ void ApplyApplicationTypography(const QLocale &locale);
 
 // Configure before the popup is first shown so its rounded surface can use per-pixel alpha.
 void ConfigurePopupSurface(QWidget *popup);
+
+// The surface of the popup cards (battery card, notifications): `mainSurface` outlined by a
+// hairline, so a card keeps its edge on a window or wallpaper of the same colour.
+void PaintCardSurface(QPainter &painter, const QRectF &rect, qreal radius, bool outline = true);
+// Just the hairline, for a surface whose content is drawn over it first.
+void PaintCardOutline(QPainter &painter, const QRectF &rect, qreal radius);
 
 //
 // Colour tokens for the whole application.
@@ -60,7 +68,7 @@ struct Palette {
     QColor popupSurface, popupBorder;
 
     // Main window (iOS card)
-    QColor mainSurface, mainText, mainTextSecondary;
+    QColor mainSurface, mainBorder, mainText, mainTextSecondary;
     QColor mainCloseBg, mainCloseHover, mainClosePressed, mainCloseGlyph;
     QColor batteryBorder, batteryNormal, batteryAlarm;
 
@@ -98,6 +106,8 @@ public:
     void ApplyToWindow(QWidget *topLevel);
 
 Q_SIGNALS:
+    // Right before new colours are applied, while windows still show the old ones.
+    void AboutToChange();
     void Changed();
 
 private:

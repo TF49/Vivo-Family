@@ -2,10 +2,11 @@
 
 ## Windows prerequisites
 
-AirPodsDesktop uses C++20 and builds for **Windows x64** with:
+VivoPodsDesktop uses C++20 and builds for **Windows x64** with:
 
 - [CMake](https://cmake.org/download/) 3.20 or newer.
-- Visual Studio 2022 with the C++ desktop tools.
+- Visual Studio 2022 or 2026 with the C++ desktop tools (Visual Studio ships CMake and a vcpkg
+  checkout under `Common7\IDE\CommonExtensions\Microsoft\CMake` and `VC\vcpkg`).
 - A cloned and [bootstrapped vcpkg checkout](https://github.com/microsoft/vcpkg#quick-start-windows).
 - [Qt 6.8.3](https://www.qt.io/download-qt-installer), including the `MSVC 2022 64-bit` and Qt Multimedia components.
 - [NSIS](https://sourceforge.net/projects/nsis/files/latest/download) when generating an installer.
@@ -15,14 +16,8 @@ Qt package feed, so repository builds do not require Qt account credentials.
 
 ## Configure and build
 
-Clone the repository and enter its root directory in PowerShell:
-
-```powershell
-git clone --recursive https://github.com/SpriteOvO/AirPodsDesktop.git
-cd AirPodsDesktop
-```
-
-Replace the vcpkg and Qt paths before configuring:
+Enter the repository root in PowerShell. Replace the vcpkg and Qt paths before configuring; with
+Visual Studio 2026 use the generator `"Visual Studio 18 2026"`:
 
 ```powershell
 cmake -S . -B Build -G "Visual Studio 17 2022" -A x64 `

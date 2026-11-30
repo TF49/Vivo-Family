@@ -1,13 +1,8 @@
 {
-  "name": "airpods-desktop",
-  "version-string": "0.7.0",
+  "name": "vivopods-desktop",
+  "version-string": "0.8.0",
   "dependencies": [
-    {
-      "name": "cpr",
-      "version>=": "1.7.2"
-    },
     "cxxopts",
-    "nlohmann-json",
     "magic-enum",
     "boost-pfr",
     "boost-stacktrace"

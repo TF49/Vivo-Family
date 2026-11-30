@@ -25,7 +25,7 @@
 
 #include "ui_TaskbarStatus.h"
 
-#include "../Core/AirPods.h"
+#include "../Core/Buds.h"
 #include "../Core/Settings.h"
 #include "Utils.h"
 #include "Base.h"
@@ -121,7 +121,7 @@ public:
     TaskbarStatus(QWidget *parent = nullptr);
     ~TaskbarStatus();
 
-    void UpdateState(const Core::AirPods::State &state);
+    void UpdateState(const Core::Buds::State &state);
     void Unavailable();
     void Disconnect();
     void Unbind();
@@ -148,7 +148,7 @@ private:
         _isFirstTimeout{false};
     int _cachedLength{0};
     QTimer _updateTimer;
-    std::optional<Core::AirPods::State> _airPodsState;
+    std::optional<Core::Buds::State> _budsState;
     Status _status{Status::Unavailable};
 #if defined APD_DEBUG
     bool _drawDebugBorder{false};

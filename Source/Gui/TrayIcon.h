@@ -23,11 +23,13 @@
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <QAction>
+#include <QActionGroup>
 
-#include "../Core/AirPods.h"
+#include "../Core/Buds.h"
 #include "../Core/QuickConnect.h"
-#include "../Core/Update.h"
 #include "Base.h"
+#include "DeviceBinding.h"
+#include "MainWindowPresentation.h"
 #include "TrayActivation.h"
 #include "SettingsWindow.h"
 #include "NotificationWindow.h"
@@ -46,31 +48,44 @@ public:
         const QString &title, const QString &text,
         QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::Information);
 
-    void UpdateState(const Core::AirPods::State &state);
+    void UpdateState(const Core::Buds::State &state);
+    void UpdateDevices(const QList<Core::Buds::DeviceSummary> &devices);
     void Unavailable();
     void Disconnect();
     void Unbind();
-    void VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
     void ShowContextMenu(const QPoint &position);
 
 Q_SIGNALS:
     void OnTrayIconBatteryChangedSafely(Core::Settings::TrayIconBatteryBehavior value);
     void OnLowAudioLatencyChangedSafely(bool enabled);
     void ShowMainWindowRequested();
-    void UserUpdateRequested(const Core::Update::ReleaseInfo &releaseInfo);
+    void NoiseModeRequested(Core::Buds::NoiseMode mode);
+    void SwitchDeviceRequested(uint64_t address);
     void ToolTipChanged(const QString &text);
 
 private:
     struct IconRenderState {
         std::optional<QString> text;
-        bool showUpdateDot{false};
+        // The badge turns to the alarm colour only for a low battery.
+        bool low{false};
 
         bool operator==(const IconRenderState &rhs) const = default;
     };
 
     QSystemTrayIcon *_tray = new QSystemTrayIcon{this};
     QMenu *_menu = new QMenu{this};
-    QAction *_actionNewVersion = new QAction{tr("New version available!"), this};
+    QMenu *_menuDevices = new QMenu{tr("Earbuds"), this};
+    QAction *_actionAddDevice = new QAction{tr("Add earbuds..."), this};
+    QList<Core::Buds::DeviceSummary> _devices;
+    LowBatteryMonitor _lowBattery;
+    DeviceBinder *_binder = new DeviceBinder{this};
+    QMenu *_menuNoise = new QMenu{tr("Noise control"), this};
+    QActionGroup *_noiseActions = new QActionGroup{this};
+    QAction *_actionNoiseHint = new QAction{tr("Wear an earbud to switch noise control"), this};
+    QAction *_noiseHintSeparator{nullptr};
+    QAction *_actionNoiseCancelling = new QAction{tr("Noise cancelling"), this};
+    QAction *_actionNoiseOff = new QAction{tr("Off"), this};
+    QAction *_actionTransparency = new QAction{tr("Transparency"), this};
     QAction *_actionLowAudioLatency = new QAction{tr("Low audio latency (may cause hiss)"), this};
     QAction *_actionSettings = new QAction{tr("Settings"), this};
     QAction *_actionAbout = new QAction{tr("About"), this};
@@ -78,9 +93,8 @@ private:
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};
-    std::optional<Core::AirPods::State> _airPodsState;
+    std::optional<Core::Buds::State> _budsState;
     std::optional<QString> _displayName;
-    std::optional<Core::Update::ReleaseInfo> _updateReleaseInfo;
     std::optional<IconRenderState> _lastIconRenderState;
     Core::QuickConnect::Controller &_quickConnect;
     NotificationWindow *_notification = new NotificationWindow{this};
@@ -89,10 +103,12 @@ private:
     void Repaint();
     void ExecuteTrayActivation(TrayActivationAction action);
 
-    static std::optional<QImage>
-    GenerateIcon(int size, const std::optional<QString> &optText, const std::optional<QColor> &dot);
+    void RetranslateMenu();
+    void RebuildDeviceMenu();
 
-    void OnNewVersionClicked();
+    static std::optional<QImage>
+    GenerateIcon(int size, const std::optional<QString> &optText, bool low);
+
     void OnSettingsClicked();
     void OnAboutClicked();
     void OnIconClicked(QSystemTrayIcon::ActivationReason reason);
@@ -103,6 +119,9 @@ private:
 protected:
     SettingsWindow _settingsWindow;
 
-    UTILS_QT_REGISTER_LANGUAGECHANGE(QWidget, [this] { Repaint(); });
+    UTILS_QT_REGISTER_LANGUAGECHANGE(QWidget, [this] {
+        RetranslateMenu();
+        Repaint();
+    });
 };
 } // namespace Gui

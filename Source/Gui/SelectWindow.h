@@ -37,6 +37,8 @@ public:
 
     bool HasResult() const;
     int GetSeletedIndex() const;
+    // The accepting button's label; "OK" unless the caller names the action.
+    void SetAcceptText(const QString &text);
 
 private:
     Ui::SelectWindow _ui;
@@ -45,6 +47,13 @@ private:
     void OnButtonClicked(QDialogButtonBox::StandardButton button);
 
     UTILS_QT_DISABLE_ESC_QUIT(QDialog);
-    UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] { _ui.retranslateUi(this); });
+    void UpdateButtonTexts();
+
+    UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] {
+        _ui.retranslateUi(this);
+        UpdateButtonTexts();
+    });
+
+    QString _acceptText;
 };
 } // namespace Gui

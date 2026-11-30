@@ -18,14 +18,6 @@ Let&apos;s configure something together.</source>
 讓我們一起進行初次設定吧！</translation>
     </message>
     <message>
-        <source>Do you want this program to launch when the system starts?
-
-If you frequently use AirPods with this computer, it is recommended that you click &quot;Yes&quot;.</source>
-        <translation>您想讓這個軟體在開機時啟動嗎？
-
-如果您經常與這臺電腦一起使用 AirPods，建議您點選「是」。</translation>
-    </message>
-    <message>
         <source>Do you want to enable the &quot;low audio latency&quot; feature?
 
 %1</source>
@@ -49,16 +41,122 @@ Enjoy it all.</source>
         <source>Click the icon to view battery information, right-click to customize settings or quit.</source>
         <translation>點選圖示以檢視電池資訊；按一下滑鼠右鍵可自訂設定或結束程式。</translation>
     </message>
+    <message>
+        <source>Do you want this program to launch when the system starts?
+
+If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
+        <translation>是否希望本程式在系統啟動時自動執行？
+
+如果你經常在這台電腦上使用耳機，建議點選「是」。</translation>
+    </message>
+</context>
+<context>
+    <name>Gui::DeviceBinder</name>
+    <message>
+        <source>All paired vivo earbuds are bound already.
+Pair another pair in Windows Bluetooth Settings to add it.</source>
+        <translation>已配對的 vivo 耳機都已綁定。
+請先在 Windows 藍牙設定中配對新的耳機。</translation>
+    </message>
+    <message>
+        <source>No paired vivo earbuds found.
+You need to pair your earbuds in Windows Bluetooth Settings first.</source>
+        <translation>找不到已配對的 vivo 耳機。
+請先在 Windows 藍牙設定中配對耳機。</translation>
+    </message>
+    <message>
+        <source>Please select your earbuds below.</source>
+        <translation>請在下方選擇你的耳機。</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>確定</translation>
+    </message>
+    <message>
+        <source>Bind</source>
+        <translation>綁定</translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SelectWindow</name>
+    <message>
+        <source>OK</source>
+        <translation>確定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
 </context>
 <context>
     <name>Gui::MainWindow</name>
     <message>
-        <source>Bind to AirPods</source>
-        <translation>綁定至 AirPods</translation>
+        <source>Bind to vivo earbuds</source>
+        <translation>綁定 vivo 耳機</translation>
     </message>
     <message>
-        <source>Please select your AirPods device below.</source>
-        <translation>請在下方選擇您的 AirPods 裝置。</translation>
+        <source>Noise cancelling</source>
+        <translation>降噪</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>關閉</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>通透</translation>
+    </message>
+    <message>
+        <source>Both earbuds in use</source>
+        <translation>雙耳配戴中</translation>
+    </message>
+    <message>
+        <source>Left earbud in use</source>
+        <translation>左耳配戴中</translation>
+    </message>
+    <message>
+        <source>Right earbud in use</source>
+        <translation>右耳配戴中</translation>
+    </message>
+    <message>
+        <source>In the charging case</source>
+        <translation>在充電盒中</translation>
+    </message>
+    <message>
+        <source>Out of the case</source>
+        <translation>已從充電盒取出</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>已連線</translation>
+    </message>
+    <message>
+        <source>Connect your earbuds to this PC to see their status</source>
+        <translation>將耳機連線到這台電腦後即可查看狀態</translation>
+    </message>
+    <message>
+        <source>Bind your earbuds to get started</source>
+        <translation>綁定耳機後即可開始使用</translation>
+    </message>
+    <message>
+        <source>Bluetooth is not available</source>
+        <translation>藍牙無法使用</translation>
+    </message>
+    <message>
+        <source>Switched to %1</source>
+        <translation>已切換為%1</translation>
+    </message>
+    <message>
+        <source>Wear an earbud to switch noise control</source>
+        <translation>配戴耳機後可切換降噪模式</translation>
+    </message>
+    <message>
+        <source>Switching to %1...</source>
+        <translation>正在切換為%1...</translation>
+    </message>
+    <message>
+        <source>No response from the earbuds. Wear them and try again.</source>
+        <translation>耳機沒有回應，請配戴後再試</translation>
     </message>
 </context>
 <context>
@@ -88,6 +186,42 @@ Enjoy it all.</source>
         <source>Close</source>
         <translation>關閉</translation>
     </message>
+    <message>
+        <source>Unknown earbuds</source>
+        <translation>未知耳機</translation>
+    </message>
+    <message>
+        <source>Showing</source>
+        <translation>正在顯示</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>已連線</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>未連線</translation>
+    </message>
+    <message>
+        <source>No earbuds bound yet</source>
+        <translation>尚未綁定耳機</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>顏色</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>黑色</translation>
+    </message>
+    <message>
+        <source>Sky blue</source>
+        <translation>天藍</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>白色</translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -106,10 +240,6 @@ Enjoy it all.</source>
     <message>
         <source>charging</source>
         <translation>充電中</translation>
-    </message>
-    <message>
-        <source>New version available!</source>
-        <translation>有新版本可更新！</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -140,16 +270,8 @@ Enjoy it all.</source>
         <translation>選取的裝置目前無法使用，請開啟電源或將它移入接收範圍內。</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 已經連線。</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>正在連線 %1…</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 已連線。</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -164,95 +286,71 @@ Enjoy it all.</source>
         <translation>快速連線</translation>
     </message>
     <message>
-        <source>Battery</source>
-        <translation>電池</translation>
-    </message>
-</context>
-<context>
-    <name>Gui::UpdateWindow</name>
-    <message>
-        <source>Ready to install. You are using %1.</source>
-        <translation>已可安裝，目前版本 %1</translation>
+        <source>Noise control</source>
+        <translation>降噪控制</translation>
     </message>
     <message>
-        <source>Downloading update</source>
-        <translation>正在下載更新</translation>
+        <source>Noise cancelling</source>
+        <translation>降噪</translation>
     </message>
     <message>
-        <source>Unable to update</source>
-        <translation>無法完成更新</translation>
+        <source>Off</source>
+        <translation>關閉</translation>
     </message>
     <message>
-        <source>The automatic update was stopped</source>
-        <translation>自動更新已中止</translation>
+        <source>Transparency</source>
+        <translation>通透</translation>
     </message>
     <message>
-        <source>Release type</source>
-        <translation>發行類型</translation>
+        <source>Wear an earbud to switch noise control</source>
+        <translation>配戴耳機後可切換降噪模式</translation>
     </message>
     <message>
-        <source>New version</source>
-        <translation>新版本</translation>
+        <source>Left earbud</source>
+        <translation>左耳</translation>
     </message>
     <message>
-        <source>Preview release</source>
-        <translation>預覽版本</translation>
+        <source>Right earbud</source>
+        <translation>右耳</translation>
     </message>
     <message>
-        <source>Stable release</source>
-        <translation>正式版本</translation>
+        <source>Charging case</source>
+        <translation>充電盒</translation>
     </message>
     <message>
-        <source>No release notes for this version</source>
-        <translation>此版本未提供更新說明</translation>
+        <source>%1: %2% left</source>
+        <translation>%1：剩餘 %2%</translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>無法完成自動更新。您可以手動下載並安裝新版本，或關閉此視窗繼續使用 AirPodsDesktop。</translation>
+        <source>Low battery</source>
+        <translation>電量不足</translation>
     </message>
     <message>
-        <source>Waiting for download size...</source>
-        <translation>正在取得下載大小…</translation>
+        <source>Unknown earbuds</source>
+        <translation>未知耳機</translation>
     </message>
     <message>
-        <source>%1 downloaded</source>
-        <translation>已下載 %1</translation>
+        <source>%1 (not connected)</source>
+        <translation>%1（未連線）</translation>
     </message>
     <message>
-        <source>Preparing to install...</source>
-        <translation>正在準備安裝…</translation>
+        <source>Earbuds</source>
+        <translation>耳機</translation>
     </message>
     <message>
-        <source>Downloading...</source>
-        <translation>正在下載…</translation>
-    </message>
-    <message>
-        <source>%1% - %2 of %3</source>
-        <translation>%1% · %2／%3</translation>
+        <source>Add earbuds...</source>
+        <translation>新增耳機...</translation>
     </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
-        <source>AirPodsDesktop information</source>
-        <translation>AirPodsDesktop 資訊</translation>
-    </message>
-</context>
-<context>
-    <name>QMessageBox</name>
-    <message>
-        <source>No paired device found.
-You need to pair your AirPods in Windows Bluetooth Settings first.</source>
-        <translation>未找到已配對的裝置。
-您需要先在 Windows 藍牙設定中配對您的 AirPods。</translation>
+        <source>Earbuds information</source>
+        <translation>耳機資訊</translation>
     </message>
 </context>
 <context>
     <name>QObject</name>
-    <message>
-        <source>It automatically pauses or resumes media when your AirPods are taken out or put in your ears.</source>
-        <translation>當您取下或戴上 AirPods 時，自動暫停或繼續播放媒體。</translation>
-    </message>
     <message>
         <source>Unavailable</source>
         <translation>無法使用</translation>
@@ -266,10 +364,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>等待連線</translation>
     </message>
     <message>
-        <source>Keeps the audio device awake while your AirPods are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
-        <translation>在 AirPods 連線期間保持音訊裝置喚醒，讓短促提示音能立即播放。這可能會產生可聽見的嘶嘶聲，並增加電池消耗。</translation>
-    </message>
-    <message>
         <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
         <translation>按一下系統匣圖示：未連線時連線選取的裝置，已連線時顯示電量資訊。連線成功後自動顯示電量資訊。</translation>
     </message>
@@ -278,8 +372,20 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>音訊開始播放時，若選定的裝置未連線，則自動發起連線。失敗後，至少等待 30 秒並重新開始播放才會重試。</translation>
     </message>
     <message>
-        <source>Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.</source>
-        <translation>開啟充電盒時顯示電量視窗，且不會搶走目前應用程式的焦點。關閉此選項後，可從系統匣圖示開啟。</translation>
+        <source>Keeps the audio device awake while your earbuds are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
+        <translation>耳機連線時保持音訊裝置喚醒，讓短促的聲音能立即播放。可能會產生可聽見的底噪，並增加耗電。</translation>
+    </message>
+    <message>
+        <source>It automatically pauses or resumes media when your earbuds are taken out or put in your ears.</source>
+        <translation>摘下耳機時自動暫停媒體播放，戴上時自動繼續。</translation>
+    </message>
+    <message>
+        <source>Shows the battery window when your earbuds connect, without taking focus from the app in use. When off, open it from the tray icon.</source>
+        <translation>耳機連線時自動彈出電量視窗，且不會搶走目前應用程式的焦點。關閉後可從系統匣圖示開啟。</translation>
+    </message>
+    <message>
+        <source>Shows a notification once when an earbud or the case drops to 20% or below.</source>
+        <translation>耳機或充電盒電量降到 20% 以下時提醒一次。</translation>
     </message>
 </context>
 <context>
@@ -300,20 +406,8 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>關於</translation>
     </message>
     <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>AirPodsDesktop 設定</translation>
-    </message>
-    <message>
         <source>Open logs directory</source>
         <translation>開啟記錄檔資料夾</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>藍牙最大接收範圍</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>解除 AirPods 綁定</translation>
     </message>
     <message>
         <source>Launch when system starts</source>
@@ -368,10 +462,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>低音訊延遲</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;本專案為開放原始碼軟體，請參閱&lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;程式碼儲存庫&lt;/span&gt;&lt;/a&gt;，並依 &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; 授權條款發布。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
         <translation>Copyright © 2021-2022 SpriteOvO. 保留一切權利。</translation>
     </message>
@@ -386,10 +476,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>The paired Bluetooth audio device a tray icon click connects.</source>
         <translation>按一下系統匣圖示時要連線的已配對藍牙音訊裝置。</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>解除目前綁定的 AirPods，以便綁定另一副。</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -420,47 +506,40 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>音訊開始播放時自動連線</translation>
     </message>
     <message>
-        <source>Show battery when the case opens</source>
-        <translation>開啟充電盒時顯示電量</translation>
-    </message>
-</context>
-<context>
-    <name>UpdateWindow</name>
-    <message>
-        <source>Software Update</source>
-        <translation>軟體更新</translation>
+        <source>VivoPodsDesktop Settings</source>
+        <translation>VivoPodsDesktop 設定</translation>
     </message>
     <message>
-        <source>View release</source>
-        <translation>檢視版本資訊</translation>
+        <source>Show battery when the earbuds connect</source>
+        <translation>耳機連線時顯示電量</translation>
     </message>
     <message>
-        <source>Skip this version</source>
-        <translation>略過此版本</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Based on the open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;AirPodsDesktop&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;基於開源專案 &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;AirPodsDesktop&lt;/span&gt;&lt;/a&gt;，以 &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; 授權。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Remind me later</source>
-        <translation>稍後提醒我</translation>
+        <source>Earbuds</source>
+        <translation>耳機</translation>
     </message>
     <message>
-        <source>Update now</source>
-        <translation>立即更新</translation>
+        <source>Bound earbuds</source>
+        <translation>已綁定的耳機</translation>
     </message>
     <message>
-        <source>Download Manually</source>
-        <translation>手動下載</translation>
+        <source>The popup follows the earbuds that connected last. Pick one from the tray menu to switch.</source>
+        <translation>彈出視窗會顯示最近連線的耳機，也可以在系統匣選單中手動切換。</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>關閉</translation>
+        <source>Add earbuds...</source>
+        <translation>新增耳機...</translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>如果下載緩慢，您可以改為手動下載。切換為手動下載時，AirPodsDesktop 將會關閉。</translation>
+        <source>Remove</source>
+        <translation>移除</translation>
     </message>
     <message>
-        <source>What&apos;s new</source>
-        <translation>更新內容</translation>
+        <source>Low battery alert</source>
+        <translation>低電量提醒</translation>
     </message>
 </context>
 </TS>

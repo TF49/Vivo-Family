@@ -1,57 +1,36 @@
 <h1 align="center">
-    <a href="https://github.com/SpriteOvO/AirPodsDesktop"><img src="/Source/Resource/Image/Icon.svg" alt="Icon" width="128"></a>
+    <img src="/Source/Resource/Image/Device/TWS_5e.svg" alt="vivo TWS 5e" width="200">
     <br>
-    AirPodsDesktop
+    VivoPodsDesktop
 </h1>
-<p align="center">提升 AirPods 在 Windows 上的使用体验</p>
+<p align="center">vivo TWS 5e 耳机的 Windows 桌面伴侣</p>
 <p align="center">
-    <a href="https://github.com/SpriteOvO/AirPodsDesktop/actions/workflows/windows.yml">
-        <img src="https://github.com/SpriteOvO/AirPodsDesktop/actions/workflows/windows.yml/badge.svg"/>
-    </a>
-    <a href="https://github.com/SpriteOvO/AirPodsDesktop/releases">
-        <img src="https://img.shields.io/github/v/release/SpriteOvO/AirPodsDesktop?include_prereleases"/>
-    </a>
-    <a href="https://github.com/SpriteOvO/AirPodsDesktop/releases">
-        <img src="https://img.shields.io/github/downloads/SpriteOvO/AirPodsDesktop/total.svg"/>
-    </a>
-    <a href="https://github.com/SpriteOvO/AirPodsDesktop/compare">
-        <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg"/>
-    </a>
     <a href="/LICENSE">
         <img src="https://img.shields.io/badge/license-GPLv3-yellow.svg"/>
     </a>
 </p>
 <p align="center">🌎 <a href="/README.md">English</a> | 🌏 简体中文 | 🌏 <a href="/README-TW.md">繁體中文</a></p>
 
-## 🔍 预览
-
-| 浅色主题 | 深色主题 |
-| :---: | :---: |
-| <img src="/Assets/Preview-Light.gif" alt="浅色主题弹窗动画" width="360"> | <img src="/Assets/Preview-Dark.gif" alt="深色主题弹窗动画" width="360"> |
+VivoPodsDesktop 基于 [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) 改造，通过 vivo
+的私有控制通道（经典蓝牙 RFCOMM）与耳机通信，不再使用 Apple 的 BLE 广播。本项目为非官方项目，与 vivo 无关。
 
 ## ✨ 特性
 
-* 🔋 通知区域电池信息。
-* 👂 自动入耳检测与媒体播放控制。
+* 🔋 在弹窗、托盘和任务栏显示左耳、右耳与充电盒的电量和充电状态。
+* 🎧 在弹窗或托盘菜单中切换降噪、关闭、通透。
+* 👂 自动入耳检测：摘下耳机暂停播放，戴回后继续播放。
+* 🪟 耳机连接时自动弹出窗口；支持浅色、深色或跟随系统主题。
 * 🚀 低延迟音频模式。
-* 🌈 设备弹出窗口动画，以及浅色、深色或系统主题。
 
 ## 💻 系统要求
 
-正式版本支持 Windows 10 1809 以上或 Windows 11 x64，不支持 32 位 Windows 与 ARM64。
-现有 Qt 5／Win32 用户可直接使用程序内更新器迁移至 Qt 6／x64，现有用户设置会保留。
+Windows 10 1809 以上或 Windows 11，x64。请先在 Windows 蓝牙设置中配对耳机，手机可以同时保持连接。
 
 ## 🛠️ 构建与测试
 
 Windows 环境要求、构建命令与测试方式请参阅[构建说明](/Docs/Build.md)。
 
 ## 🤝 贡献
-
-*AirPodsDesktop* 是一个开源项目，您可以通过以下方式贡献：
-
-* [打开问题](https://github.com/SpriteOvO/AirPodsDesktop/issues/new/choose) 来报告错误或建议新功能。
-* [提交 PR](https://github.com/SpriteOvO/AirPodsDesktop/compare) 来修复错误、改进文档或添加功能。
-* [翻译到其他语言](/CONTRIBUTING.md#-translation-guide) 或 [改进现有的翻译](/CONTRIBUTING.md#-translation-guide)。
 
 更新项目文档时，请保持 `README.md`、`README-CN.md` 与 `README-TW.md` 的章节顺序、功能、命令、链接及致谢内容一致。
 
@@ -60,8 +39,6 @@ Windows 环境要求、构建命令与测试方式请参阅[构建说明](/Docs/
 * [Qt 6.8.3](https://www.qt.io/download-qt-installer) ([LGPLv3 License](https://doc.qt.io/qt-6/lgpl.html))
 * [spdlog](https://github.com/gabime/spdlog) ([MIT License](https://github.com/gabime/spdlog/blob/v1.x/LICENSE))
 * [cxxopts](https://github.com/jarro2783/cxxopts) ([MIT License](https://github.com/jarro2783/cxxopts/blob/master/LICENSE))
-* [cpr](https://github.com/whoshuu/cpr) ([MIT License](https://github.com/whoshuu/cpr/blob/master/LICENSE))
-* [json](https://github.com/nlohmann/json) ([MIT License](https://github.com/nlohmann/json/blob/develop/LICENSE.MIT))
 * [SingleApplication](https://github.com/itay-grudev/SingleApplication) ([MIT License](https://github.com/itay-grudev/SingleApplication/blob/master/LICENSE))
 * [pfr](https://github.com/boostorg/pfr) ([BSL-1.0 License](https://github.com/boostorg/pfr/blob/develop/LICENSE_1_0.txt))
 * [magic_enum](https://github.com/Neargye/magic_enum) ([MIT License](https://github.com/Neargye/magic_enum/blob/master/LICENSE))
@@ -71,6 +48,7 @@ Windows 环境要求、构建命令与测试方式请参阅[构建说明](/Docs/
 
 ## 🍺 致谢
 
-* [OpenPods](https://github.com/adolfintel/OpenPods)
-* [Discontinued Privacy: Personal Data Leaks in Apple Bluetooth-Low-Energy Continuity Protocols](https://hal.inria.fr/hal-02394619/document)
-* [MagicPods](https://magicpods.app/)
+* [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop)，本项目的基础
+* [TWS-Pods-PC](https://github.com/Zhaoyi-ya/TWS-Pods-PC)，vivo 协议资料
+* [vivo-tws-watch-control](https://github.com/hdzw1155/vivo-tws-watch-control)
+* [TwsController](https://github.com/qimlisky/TwsController)

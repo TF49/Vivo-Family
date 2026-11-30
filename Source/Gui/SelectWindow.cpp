@@ -40,7 +40,30 @@ SelectWindow::SelectWindow(const QString &title, const QStringList &items, QWidg
 
     _ui.label->setText(title);
     _ui.listWidget->addItems(items);
-    _ui.listWidget->item(0)->setSelected(true);
+    _ui.listWidget->setCurrentRow(0);
+
+    // Qt's own catalogue is not loaded, so the standard buttons would speak English: name them.
+    _ui.buttonBox->button(QDialogButtonBox::Yes)->setDefault(true);
+    UpdateButtonTexts();
+
+    // Picking an item twice over is choosing it.
+    connect(_ui.listWidget, &QListWidget::itemDoubleClicked, this, [this] {
+        OnButtonClicked(QDialogButtonBox::Yes);
+        accept();
+    });
+}
+
+void SelectWindow::SetAcceptText(const QString &text)
+{
+    _acceptText = text;
+    UpdateButtonTexts();
+}
+
+void SelectWindow::UpdateButtonTexts()
+{
+    _ui.buttonBox->button(QDialogButtonBox::Yes)
+        ->setText(_acceptText.isEmpty() ? tr("OK") : _acceptText);
+    _ui.buttonBox->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
 }
 
 bool SelectWindow::HasResult() const

@@ -7,19 +7,27 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 //
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
 
 #pragma once
 
 #include <optional>
 #include <vector>
 
-#include <QColor>
-#include <QSize>
+#include <QPoint>
 #include <QRect>
+#include <QSize>
 #include <QString>
 
 #include "Base.h"
-#include "../Core/AirPods.h"
+#include "../Core/Base.h"
 
 namespace Gui {
 
@@ -35,16 +43,22 @@ enum class BatteryBadge : uint32_t {
     Case,
 };
 
-// What the sheet shows, following iOS:
-//   PodsInCase   both pods rest in the open case: turntable render, merged ring + case ring
-//   OnePodOut    one pod taken out: still render, L/R rings + case ring
-//   BothPodsOut  both taken out: turntable render, L/R rings (merged when they match) + case ring
-//   Headset      over-ear models with one battery and no case: turntable render, a single ring
-enum class Scene : uint32_t {
-    PodsInCase,
-    OnePodOut,
-    BothPodsOut,
-    Headset,
+// The line under the title saying where the earbuds are.
+enum class WearSummary : uint32_t {
+    Unknown,
+    BothInEar,
+    LeftInEar,
+    RightInEar,
+    InCase,
+    OutOfCase,
+};
+
+// Where each earbud is drawn in the picture.
+struct ScenePresentation {
+    bool leftInCase{false}, rightInCase{false};
+    bool leftInEar{false}, rightInEar{false};
+
+    bool operator==(const ScenePresentation &) const = default;
 };
 
 struct BatteryPresentation {
@@ -57,37 +71,30 @@ struct BatteryPresentation {
 };
 
 struct MainWindowPresentation {
+    Status status{Status::Unavailable};
     QString title;
     ButtonAction buttonAction{ButtonAction::NoButton};
-    std::optional<Core::AirPods::Model> animationModel;
-    Scene scene{Scene::PodsInCase};
+    // The earbuds picture, shown while the earbuds report their state.
+    std::optional<Core::Buds::Model> deviceModel;
+    // Whose earbuds these are, to draw them in their colour.
+    uint64_t deviceAddress{0};
+    ScenePresentation scene;
+    WearSummary wear{WearSummary::Unknown};
     BatteryPresentation leftBattery;
     BatteryPresentation rightBattery;
     BatteryPresentation caseBattery;
-    // The advertised color code; it picks the device's own color render where one exists.
-    Core::AppleCP::Color animationColor{Core::AppleCP::Color::White};
+    // The noise control row is shown once the earbuds reported their mode.
+    std::optional<Core::Buds::NoiseMode> noiseMode;
+    // False while no earbud is worn: the earbuds ignore noise control then.
+    bool noiseControlEnabled{false};
 
     bool operator==(const MainWindowPresentation &) const = default;
-};
-
-struct AnimationPresentation {
-    QString resource;
-    QSize sourceSize;
-    // Horizontal centres of the pods and the case in the render, as fractions of its width. They
-    // are the turntable axes measured over every frame, so the battery rings sit under them.
-    qreal podsCenter{0.5};
-    std::optional<qreal> caseCenter;
-
-    QString FallbackResource() const;
-    // Where the pictures of the separate pods and the case are, for the still scene. Models
-    // without a charging case have none.
-    QString StillDirectory() const;
 };
 
 class MainWindowViewModel
 {
 public:
-    void UpdateState(const Core::AirPods::State &state);
+    void UpdateState(const Core::Buds::State &state);
     void Available();
     void Unavailable();
     void Disconnect();
@@ -98,16 +105,32 @@ public:
 
 private:
     Status _status{Status::Unavailable};
-    std::optional<Core::AirPods::State> _state;
+    std::optional<Core::Buds::State> _state;
 };
 
-// The render of `model` in `color`. Color codes follow Apple's device asset catalog (the `CL`
-// field), which is what the device advertises; a code without a render of its own falls back
-// to the model's default color.
-AnimationPresentation GetAnimationPresentation(
-    Core::AirPods::Model model, Core::AppleCP::Color color = Core::AppleCP::Color::White);
-// Every color code that has a render of its own for `model`, default color first.
-std::vector<Core::AppleCP::Color> GetAnimationColors(Core::AirPods::Model model);
+// Decides when to warn about a low battery: once per part when it drops to `kThreshold` or below
+// while not charging, again only after it charged back to `kRearm` or was put on the charger.
+class LowBatteryMonitor
+{
+public:
+    static constexpr uint32_t kThreshold = 20;
+    static constexpr uint32_t kRearm = 25;
+
+    struct Alert {
+        BatteryBadge part{BatteryBadge::None};
+        uint32_t value{0};
+
+        bool operator==(const Alert &) const = default;
+    };
+
+    std::vector<Alert> Update(const Core::Buds::State &state);
+
+private:
+    bool _alerted[3]{false, false, false}; // left, right, case
+};
+
+// The picture of `model` in the resources.
+QString DeviceImageResource(Core::Buds::Model model);
 QPoint PopupPosition(const QRect &availableGeometry, QSize windowSize, QSize margin);
 
 } // namespace Gui

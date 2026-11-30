@@ -19,6 +19,7 @@
 #pragma once
 
 #include <QAbstractButton>
+#include <QVariantAnimation>
 
 namespace Gui::Widget {
 
@@ -34,8 +35,25 @@ public:
 
     explicit CloseButton(QWidget *parent = nullptr);
 
+    // How hovered it looks right now, 0 to 1. For tests.
+    qreal HoverLevel() const
+    {
+        return _hover;
+    }
+
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    // A hidden window gets no leave event: drop the hover so it does not greet the next opening.
+    void hideEvent(QHideEvent *event) override;
+
+private:
+    // 0 at rest, 1 fully hovered / pressed; eased between so the button never snaps.
+    qreal _hover{0.0}, _press{0.0};
+    QVariantAnimation _hoverAnimation, _pressAnimation;
+
+    void Animate(QVariantAnimation &animation, qreal &value, qreal to);
 };
 
 } // namespace Gui::Widget

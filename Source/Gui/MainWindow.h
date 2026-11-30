@@ -20,54 +20,58 @@
 
 #include <atomic>
 #include <chrono>
-#include <map>
+#include <memory>
 #include <thread>
 
 #include <QDialog>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
+#include <QTimer>
 
 #include "ui_MainWindow.h"
 
-#include <QMediaPlayer>
-#include <QPropertyAnimation>
-
 #include "Utils.h"
 #include "MainWindowPresentation.h"
-#include "../Core/AirPods.h"
-#include "../Core/Update.h"
+#include "../Core/Buds.h"
 #include "Base.h"
+#include "DeviceBinding.h"
 #include "Widget/Battery.h"
-#include "AnimationPlayback.h"
-#include "Widget/AnimationView.h"
 #include "Widget/CloseButton.h"
-#include "Widget/DeviceStill.h"
-#include "Widget/FadeOverlay.h"
+#include "Widget/DeviceScene.h"
+#include "Widget/PopupReveal.h"
+#include "Widget/SnapshotFade.h"
+#include "Widget/Transition.h"
+#include "Widget/SegmentedControl.h"
 
 namespace Gui {
-
-class BatteryInfo;
 
 class MainWindow : public QDialog
 {
     Q_OBJECT
 
 public:
+    // How long the earbuds get to confirm a noise mode switch before the control reverts.
+    static constexpr std::chrono::milliseconds kNoiseConfirmTimeout{2500};
+
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
 
-    void StartUpdateChecks();
     void Show();
     void ShowWithoutActivating();
 
-    void UpdateState(const Core::AirPods::State &state);
+    // The card on screen, in global coordinates: the window is as tall as the tallest card and
+    // the card sits at its bottom, as tall as what it shows.
+    QRect CardGeometry() const;
+
+    void UpdateState(const Core::Buds::State &state);
     void Available();
     void Unavailable();
     void Disconnect();
     void Bind();
     void Unbind();
-    void AskUserUpdate(const Core::Update::ReleaseInfo &releaseInfo);
 
 Q_SIGNALS:
-    void UpdateStateSafely(const Core::AirPods::State &state);
+    void UpdateStateSafely(const Core::Buds::State &state);
     void AvailableSafely();
     void UnavailableSafely();
     void DisconnectSafely();
@@ -75,101 +79,105 @@ Q_SIGNALS:
     void UnbindSafely();
     void ShowWithoutActivatingSafely();
     void HideSafely();
-    bool VersionUpdateAvailableSafely(const Core::Update::ReleaseInfo &releaseInfo, bool silent);
-    void SilentUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo);
+    // The earbuds colours changed in the settings.
+    void DeviceColorsChangedSafely();
+    void NoiseModeRequested(Core::Buds::NoiseMode mode);
 
 private:
-    // Proportioned like the iOS sheet: the device sits well below the title, the battery rings
-    // below it, with room underneath.
-    constexpr static QSize _windowSize{320, 330};
+    enum class HintTone { Normal, Success, Warning };
+
+    constexpr static QSize _windowSize{320, 372};
+    // How tall the card is for what it shows: everything with noise control; earbuds without a
+    // reported noise mode; the bind button; just the picture while none is connected.
+    constexpr static int _cardFullHeight = 372;
+    constexpr static int _cardBatteriesHeight = 296;
+    constexpr static int _cardButtonHeight = 288;
+    constexpr static int _cardPictureHeight = 228;
+    // Where the bands of content that arrive one by one begin, in the card.
+    constexpr static qreal _revealBands[] = {84, 208, 272};
     constexpr static QSize _screenMargin{24, 24};
     constexpr static qreal _windowCornerRadius = 32.0;
-    // Header proportions measured from the iOS sheet, scaled to the popup's width: a bold
-    // ~17 pt title whose first line is centred 42 px from the top (a little below the close
-    // button's centre), wrapping onto a second line beyond ~56 % of the width.
     constexpr static int _deviceLabelMaximumPointSize = 17;
     constexpr static int _deviceLabelMinimumPointSize = 12;
-    constexpr static int _titleFirstLineCentreY = 42;
-    constexpr static int _titleMaximumWidth = 180;
+    constexpr static int _titleFirstLineCentreY = 40;
+    constexpr static int _titleMaximumWidth = 200;
+    // Where the gauges' widgets start: the rings themselves begin `kRingHaloRoom` lower.
+    constexpr static int _batteryTop = 212 - Widget::Battery::kRingHaloRoom;
 
     Ui::MainWindow _ui;
 
-    QPropertyAnimation _posAnimation{this, "pos"};
-    // One fade for the whole scene, as on iOS: the picture and the battery row leave together,
-    // then the new ones arrive together. The overlay carries the old row while the widgets
-    // underneath are already rearranged.
-    Widget::FadeOverlay *_batteryFade = new Widget::FadeOverlay{this};
-    std::optional<MainWindowPresentation> _lastPresentation;
-    // Like iOS: the turntable video plays while the pods are together (both in the case or both
-    // out) and for headsets; with one pod taken out the view shows the pods and the case side by
-    // side, still, each over its own battery ring.
-    Widget::AnimationView *_animationView;
-    AnimationPlayback *_playback;
-    QVariantAnimation _sceneFade{this};
-    enum class FadePhase { Idle, Out, In } _fadePhase{FadePhase::Idle};
-    bool _rotating{true};       // what the scene asks for: the video, or else the still
-    bool _shownRotating{true};  // what is on screen right now (lags behind during a fade-out)
-    bool _fadeMedia{false};     // the picture takes part in the running fade
-    bool _fadeBatteries{false}; // the battery row takes part in the running fade
-    qreal _fadeFrom{1.0};       // opacity the running phase started from (a resumed fade)
-    // Where the pods and the case sit in the current render, as fractions of its width.
-    qreal _podsCenter{0.5};
-    std::optional<qreal> _caseCenter;
-    qreal _videoAspect{2.0};
-    // The still scene's picture; models without a charging case have none.
-    std::optional<Widget::DeviceStill> _still;
-    int _podRingSpacing{0}; // the layout's own spacing between the left and the right ring
-    QRect _podsRowGeometry;
-    QRect _caseRowGeometry;
+    std::unique_ptr<Widget::PopupReveal> _reveal = std::make_unique<Widget::PopupReveal>();
+    QPixmap _revealSnapshot;
+    // Smooth the changes inside the open popup; see `Animating`.
+    Widget::Transition *_leftBatteryTransition{nullptr};
+    Widget::Transition *_rightBatteryTransition{nullptr};
+    Widget::Transition *_caseBatteryTransition{nullptr};
+    Widget::Transition *_statusTransition{nullptr};
+    Widget::Transition *_hintTransition{nullptr};
+    Widget::Transition *_noiseTransition{nullptr};
+    // The card height, eased towards `_cardTarget` while it is on screen.
+    qreal _cardHeight{_cardFullHeight};
+    int _cardTarget{_cardFullHeight};
+    QVariantAnimation *_cardAnimation{nullptr};
+    // The old theme dissolving into the new one.
+    Widget::SnapshotFade *_themeFade{nullptr};
+    QPixmap _themeSnapshot;
     QTimer *_autoHideTimer = new QTimer{this};
-    // Caps how long an opened lid may keep the popup up, in case the state stops updating.
-    QTimer *_lidSafetyTimer = new QTimer{this};
+    QTimer *_noiseConfirmTimer = new QTimer{this};
+    QTimer *_hintTimer = new QTimer{this};
     Widget::CloseButton *_closeButton;
-    Widget::Battery *_leftBattery = new Widget::Battery{this};
-    Widget::Battery *_rightBattery = new Widget::Battery{this};
-    Widget::Battery *_caseBattery = new Widget::Battery{this};
+    Widget::DeviceScene *_scene;
+    Widget::SegmentedControl *_noiseControl;
+    Widget::Battery *_leftBattery{nullptr};
+    Widget::Battery *_rightBattery{nullptr};
+    Widget::Battery *_caseBattery{nullptr};
 
-    Core::Update::AsyncChecker _updateChecker{[this](auto &&...args) {
-        VersionUpdateAvailableSafely(std::forward<decltype(args)>(args)...);
-    }};
-    std::optional<Core::AirPods::Model> _cacheModel;
-    QString _cacheResource;
     ButtonAction _buttonAction{ButtonAction::NoButton};
     MainWindowViewModel _viewModel;
+    std::optional<MainWindowPresentation> _lastPresentation;
+    std::optional<Core::Buds::NoiseMode> _pendingNoiseMode;
+    // A short-lived message (switching, switched, no answer) shown over the standing hint.
+    bool _transientHint{false};
     bool _isVisible{false};
-    // Set when the lid opens with both pods inside; the popup then stays (also while the pods are
-    // out) until the lid is seen closed, the device disconnects or the safety cap fires.
-    bool _holdForOpenLid{false};
-    // The last `start` passed to ControlAutoHideTimer: false while hidden, hovered or activated.
     bool _autoHideRequested{false};
-    std::atomic<bool> _deviceQueryRunning{false};
-    std::jthread _deviceQueryThread;
+    bool _grabbingSnapshot{false};
+    DeviceBinder *_binder = new DeviceBinder{this};
 
     void ChangeButtonAction(ButtonAction action);
-    void SetAnimation(std::optional<Core::AirPods::Model> model, Core::AppleCP::Color color);
-    void PlayAnimation();
-    void StopAnimation();
-    void ShowMedia(bool rotating);
-    int MediaWidth(bool rotating) const;
-    void StartSceneFade(FadePhase phase);
-    void LayoutBatteryRows();
-    QRect BatteryRowRect() const;
-    void BindDevice();
-    void ShowDeviceSelector(std::vector<Core::Bluetooth::Device> devices);
-    void SetHoldForOpenLid(bool hold);
+    void UpdateStatusLine(const MainWindowPresentation &presentation);
+    void UpdateScene(const MainWindowPresentation &presentation);
+    void UpdateBatteries(const MainWindowPresentation &presentation);
+    void UpdateNoiseControl(const MainWindowPresentation &presentation);
+    void ShowHint(const QString &text, HintTone tone, std::chrono::milliseconds duration);
+    void ShowStandingHint();
     void ControlAutoHideTimer(bool start);
-    void VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo, bool silent);
     void Repaint();
+    // Whether changes are animated: only while the popup is on screen.
+    bool Animating() const;
     void ApplyTheme();
     void FitDeviceLabelFont(const QString &text);
 
+    static QString NoiseModeName(Core::Buds::NoiseMode mode);
+
     void OnAppStateChanged(Qt::ApplicationState state);
-    void OnPosMoveFinished();
-    void OnAnimationClicked();
     void OnButtonClicked();
+    void OnNoiseSegmentClicked(int index);
+    void OnNoiseConfirmTimeout();
 
     void DoHide();
-    void BeginShow(bool fromHidden);
+    void BeginShow();
+    void Reveal(bool activate);
+    int CardHeightFor(const MainWindowPresentation &presentation) const;
+    void SetCardTarget(int height, bool animate);
+    void ApplyCardHeight(qreal height);
+    QRect CardRect() const;
+    // The gauges fill up one after another as the card opens.
+    void PlayBatteryIntro();
+    // Where the bands of content begin, for a card as tall as it is now.
+    QList<qreal> RevealBands() const;
+    // The card as the reveal draws it, without the outline the reveal adds itself.
+    QPixmap GrabSnapshot();
+    QPoint TargetPosition() const;
     void paintEvent(QPaintEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
@@ -178,6 +186,9 @@ private:
     UTILS_QT_DISABLE_ESC_QUIT(QDialog);
     UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] {
         _ui.retranslateUi(this);
+        for (int i = 0; i < _noiseControl->Count(); ++i) {
+            _noiseControl->SetSegmentText(i, NoiseModeName(static_cast<Core::Buds::NoiseMode>(i)));
+        }
         Repaint();
     });
 };

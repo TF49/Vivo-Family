@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100">
+  <defs>
+    <linearGradient id="fshell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A4E55"/><stop offset="0.45" stop-color="#2B2E33"/><stop offset="1" stop-color="#141518"/>
+    </linearGradient>
+    <radialGradient id="fspec" cx="0.32" cy="0.22" r="0.55">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#141518"/><stop offset="0.5" stop-color="#4A4E55"/><stop offset="1" stop-color="#141518"/>
+    </linearGradient>
+  </defs>
+  <path d="M3 42 H117 C117 58 116 70 111 79 C105 89 88 94 60 94 C32 94 15 89 9 79 C4 70 3 58 3 42 Z" fill="url(#fshell)" stroke="#0E0F11" stroke-width="1"/>
+  <path d="M3 42 H117 C117 58 116 70 111 79 C105 89 88 94 60 94 C32 94 15 89 9 79 C4 70 3 58 3 42 Z" fill="url(#fspec)" opacity="0.35"/>
+  <rect x="3.5" y="41.5" width="113" height="3" rx="1.5" fill="url(#frim)"/>
+  <path d="M12 80 C20 89 38 92 60 92 C82 92 100 89 108 80 C100 88 82 91 60 91 C38 91 20 88 12 80 Z" fill="#FFFFFF" opacity="0.12"/>
+</svg>

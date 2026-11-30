@@ -181,10 +181,10 @@ TaskbarStatus::~TaskbarStatus()
     UpdateVisible();
 }
 
-void TaskbarStatus::UpdateState(const Core::AirPods::State &state)
+void TaskbarStatus::UpdateState(const Core::Buds::State &state)
 {
     _status = Status::Updating;
-    _airPodsState = state;
+    _budsState = state;
     Repaint();
 }
 
@@ -316,21 +316,21 @@ void TaskbarStatus::UpdatePos(const TaskBarInfo &info, bool enable)
 void TaskbarStatus::Unavailable()
 {
     _status = Status::Unavailable;
-    _airPodsState.reset();
+    _budsState.reset();
     Repaint();
 }
 
 void TaskbarStatus::Disconnect()
 {
     _status = Status::Disconnected;
-    _airPodsState.reset();
+    _budsState.reset();
     Repaint();
 }
 
 void TaskbarStatus::Unbind()
 {
     _status = Status::Unbind;
-    _airPodsState.reset();
+    _budsState.reset();
     Repaint();
 }
 
@@ -344,11 +344,11 @@ void TaskbarStatus::Repaint()
         break;
     }
     case Status::Updating: {
-        if (!_airPodsState.has_value()) {
+        if (!_budsState.has_value()) {
             _isStateReady = false;
             break;
         }
-        const auto &state = _airPodsState.value();
+        const auto &state = _budsState.value();
 
         if (state.pods.left.battery.Available()) {
             const auto batteryValue = state.pods.left.battery.Value();
@@ -373,9 +373,7 @@ void TaskbarStatus::Repaint()
             _battery.left->hide();
         }
 
-        if (state.pods.right.battery.Available() &&
-            !Core::AirPods::HasSingleBattery(state.model))
-        {
+        if (state.pods.right.battery.Available()) {
             const auto batteryValue = state.pods.right.battery.Value();
 
             _ui.labelRight->setText(QString{"%1%"}.arg(batteryValue));

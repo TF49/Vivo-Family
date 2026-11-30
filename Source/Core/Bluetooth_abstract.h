@@ -71,38 +71,5 @@ public:
     virtual std::optional<ConcreteDeviceT> FindDevice(uint64_t address) const = 0;
 };
 
-template <class Derived>
-class AdvertisementWatcherAbstract
-{
-public:
-    enum class State { Started, Stopped };
-
-    struct ReceivedData {
-        int16_t rssi{};
-        typename Derived::Timestamp timestamp;
-        uint64_t address{};
-        std::map<uint16_t, std::vector<uint8_t>> manufacturerDataMap;
-    };
-    using FnReceived = std::function<void(const ReceivedData &)>;
-    using FnStateChanged = std::function<void(State, const std::optional<std::string> &)>;
-
-    virtual inline ~AdvertisementWatcherAbstract() {}
-
-    inline auto &CbReceived()
-    {
-        return _cbReceived;
-    }
-    inline auto &CbStateChanged()
-    {
-        return _cbStateChanged;
-    }
-
-    virtual bool Start() = 0;
-    virtual bool Stop() = 0;
-
-private:
-    Helper::Callback<FnReceived> _cbReceived;
-    Helper::Callback<FnStateChanged> _cbStateChanged;
-};
 } // namespace Details
 } // namespace Core::Bluetooth

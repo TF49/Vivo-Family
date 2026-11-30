@@ -25,15 +25,16 @@
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
 
+#include "Motion.h"
 #include "Theme.h"
+#include "Widget/SegmentedControl.h"
+#include <QApplication>
 #include <QCheckBox>
 #include <QPushButton>
 #include <QMessageBox>
 #include <QDesktopServices>
 
 #include <Config.h>
-
-#include "../Core/Debug.h"
 
 using namespace std::chrono_literals;
 
@@ -67,6 +68,182 @@ protected:
     }
 };
 
+// The selection of the navigation pane as one pill that flows from item to item the way the
+// popup's noise control does, instead of jumping.
+class NavHighlight final : public QObject
+{
+public:
+    explicit NavHighlight(QListWidget *list) : QObject{list}, _list{list}
+    {
+        list->viewport()->installEventFilter(this);
+        _slide.setDuration(Widget::SegmentedControl::kSlideDuration);
+        _slide.setStartValue(0.0);
+        _slide.setEndValue(1.0);
+        connect(&_slide, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+            _progress = v.toReal();
+            _list->viewport()->update();
+        });
+        connect(list, &QListWidget::currentRowChanged, this, &NavHighlight::MoveTo);
+        MoveTo(list->currentRow());
+    }
+
+private:
+    QListWidget *_list;
+    int _row{-1};
+    QRectF _from;
+    qreal _progress{1.0};
+    QVariantAnimation _slide;
+
+    // The item's painted background, inside the vertical margins the stylesheet gives it.
+    QRectF ItemRect(int row) const
+    {
+        auto *item = _list->item(row);
+        return item == nullptr ? QRectF{}
+                               : QRectF{_list->visualItemRect(item)}.adjusted(0, 2, 0, -2);
+    }
+
+    static QRectF Transposed(const QRectF &rect)
+    {
+        return {rect.y(), rect.x(), rect.height(), rect.width()};
+    }
+
+    QRectF Current() const
+    {
+        const QRectF to = ItemRect(_row);
+        if (_progress >= 1.0 || _from.isNull()) {
+            return to;
+        }
+        // The droplet runs vertically here: compute it on the transposed rectangles.
+        auto rect = Transposed(
+            Widget::SegmentedControl::DropletRect(Transposed(_from), Transposed(to), _progress));
+        // Its squash scales with the item's width, far wider than the popup's pills are tall;
+        // keep the narrowing to a hint.
+        constexpr qreal kMaxNarrowing = 8;
+        if (rect.width() < to.width() - kMaxNarrowing) {
+            const qreal center = rect.center().x();
+            const qreal half = (to.width() - kMaxNarrowing) / 2;
+            rect.setLeft(center - half);
+            rect.setRight(center + half);
+        }
+        return rect;
+    }
+
+    void MoveTo(int row)
+    {
+        if (row == _row) {
+            return;
+        }
+        const bool animate = _row >= 0 && _list->isVisible() && Motion::Enabled();
+        _from = animate ? Current() : QRectF{};
+        _row = row;
+        _slide.stop();
+        _progress = 1.0;
+        if (animate) {
+            _progress = 0.0;
+            _slide.start();
+        }
+        _list->viewport()->update();
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint && _row >= 0) {
+            // Drawn before the items, which paint their selected state transparent over it.
+            QPainter painter{_list->viewport()};
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(Theme::Manager::Instance().Colors().accent);
+            painter.drawRoundedRect(Current(), 7, 7);
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+
+// Bound earbuds as two lines: the name, and a coloured dot with where they stand.
+class DeviceItemDelegate final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    static constexpr int kStatusRole = Qt::UserRole + 1;
+    static constexpr int kKindRole = Qt::UserRole + 2;
+    enum Kind { Showing, Connected, NotConnected };
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index)
+        const override
+    {
+        const auto status = index.data(kStatusRole).toString();
+        if (status.isEmpty()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+
+        QStyleOptionViewItem opt{option};
+        initStyleOption(&opt, index);
+        const QString name = opt.text;
+        opt.text.clear();
+        const QWidget *widget = opt.widget;
+        auto *style = widget != nullptr ? widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
+
+        const auto &colors = Theme::Manager::Instance().Colors();
+        const QRectF area = QRectF{opt.rect}.adjusted(12, 6, -12, -6);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+
+        QFont nameFont = opt.font;
+        nameFont.setWeight(QFont::DemiBold);
+        const QFontMetricsF nameMetrics{nameFont};
+        painter->setFont(nameFont);
+        painter->setPen(colors.text);
+        const QRectF nameRect{area.left(), area.top(), area.width(), nameMetrics.height()};
+        painter->drawText(
+            nameRect, Qt::AlignLeft | Qt::AlignVCenter,
+            nameMetrics.elidedText(name, Qt::ElideRight, nameRect.width()));
+
+        QFont statusFont = opt.font;
+        statusFont.setPointSizeF(opt.font.pointSizeF() * 0.92);
+        const QFontMetricsF statusMetrics{statusFont};
+        const QRectF statusRect{
+            area.left(), area.bottom() - statusMetrics.height(), area.width(),
+            statusMetrics.height()};
+
+        QColor dot;
+        switch (index.data(kKindRole).toInt()) {
+        case Showing:
+            dot = colors.accent;
+            break;
+        case Connected:
+            dot = colors.batteryNormal;
+            break;
+        default:
+            dot = colors.textDisabled;
+            break;
+        }
+        constexpr qreal kDot = 7;
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(dot);
+        painter->drawEllipse(
+            QPointF{statusRect.left() + kDot / 2, statusRect.center().y()}, kDot / 2, kDot / 2);
+
+        painter->setFont(statusFont);
+        painter->setPen(colors.textSecondary);
+        painter->drawText(
+            statusRect.adjusted(kDot + 6, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, status);
+        painter->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        auto size = QStyledItemDelegate::sizeHint(option, index);
+        if (!index.data(kStatusRole).toString().isEmpty()) {
+            size.setHeight((std::max)(size.height(), 50));
+        }
+        return size;
+    }
+};
+
 void ConfigureComboBoxPopup(QComboBox *comboBox)
 {
     auto *view = comboBox->view();
@@ -91,20 +268,44 @@ SettingsWindow::SettingsWindow(
 {
     _ui.setupUi(this);
 
-    // Navigation pane + stacked pages replace the former tab widget. The last page is Debug.
-    const auto debugPageIndex = _ui.navList->count() - 1;
-    APD_ASSERT(debugPageIndex == _ui.pages->count() - 1);
-    APD_ASSERT(_ui.navList->item(debugPageIndex)->text() == "Debug");
+    // Navigation pane + stacked pages replace the former tab widget.
+    APD_ASSERT(_ui.navList->count() == _ui.pages->count());
 
-    connect(
-        _ui.navList, &QListWidget::currentRowChanged, _ui.pages, &QStackedWidget::setCurrentIndex);
+    _pageFade = new Widget::SnapshotFade{_ui.pages->parentWidget()};
+    _pageRise = new QPropertyAnimation{this};
+    _pageRise->setPropertyName("pos");
+    _pageRise->setDuration(Motion::kGentle);
+    _pageRise->setEasingCurve(Motion::Enter());
+    connect(_ui.navList, &QListWidget::currentRowChanged, this, &SettingsWindow::ShowPage);
     _ui.navList->setCurrentRow(0);
+    _ui.pagesScrollArea->viewport()->installEventFilter(this);
+    // A page whose content changes height (wrapping, a new font) asks for a refit.
+    for (int i = 0; i < _ui.pages->count(); ++i) {
+        _ui.pages->widget(i)->installEventFilter(this);
+    }
+    _ui.pagesScrollAreaContents->installEventFilter(this);
+
+    _themeFade = new Widget::SnapshotFade{this};
+    connect(&Theme::Manager::Instance(), &Theme::Manager::AboutToChange, this, [this] {
+        _themeSnapshot = isVisible() && Motion::Enabled() ? grab() : QPixmap{};
+    });
+    connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, [this] {
+        if (!_themeSnapshot.isNull()) {
+            _themeFade->Play(_themeSnapshot, rect(), Motion::kGentle);
+            _themeSnapshot = {};
+        }
+    });
+    // A page shorter than the window starts at the top rather than floating in the middle.
+    _ui.pagesScrollLayout->setAlignment(_ui.pages, Qt::AlignTop);
+    FitPagesToCurrent();
+    new NavHighlight{_ui.navList};
 
     for (const auto &[label, checkBox] :
          {
              std::pair{_ui.lbLowAudioLatency, _ui.cbLowAudioLatency},
              std::pair{_ui.lbAutoEarDetection, _ui.cbAutoEarDetection},
              std::pair{_ui.lbLidPopup, _ui.cbLidPopup},
+             std::pair{_ui.lbLowBatteryAlert, _ui.cbLowBatteryAlert},
              std::pair{_ui.lbTrayQuickConnect, _ui.cbTrayQuickConnectEnabled},
              std::pair{_ui.lbAudioAutoConnect, _ui.cbAudioAutoConnectEnabled},
          })
@@ -127,6 +328,49 @@ SettingsWindow::SettingsWindow(
     // Neither is the dialog's default action; without this the first one would be drawn as the
     // accent-coloured default button.
     _ui.pbUnbind->setAutoDefault(false);
+    _ui.pbAddDevice->setAutoDefault(false);
+    _ui.lwDevices->setSelectionMode(QAbstractItemView::SingleSelection);
+    _ui.lwDevices->setItemDelegate(new DeviceItemDelegate{_ui.lwDevices});
+    _ui.lwDevices->setFocusPolicy(Qt::NoFocus);
+    // The colour of the selected earbuds, which the popup draws them in.
+    _lbDeviceColor = new QLabel{tr("Color"), _ui.cardDevice};
+    _cbDeviceColor = new QComboBox{_ui.cardDevice};
+    _cbDeviceColor->setItemDelegate(new QStyledItemDelegate{_cbDeviceColor});
+    ConfigureComboBoxPopup(_cbDeviceColor);
+    for (const auto color :
+         {Core::Buds::DeviceColor::White, Core::Buds::DeviceColor::Black,
+          Core::Buds::DeviceColor::SkyBlue})
+    {
+        _cbDeviceColor->addItem(DeviceColorName(color), static_cast<int>(color));
+    }
+    _lbDeviceColor->setBuddy(_cbDeviceColor);
+    _cbDeviceColor->setAccessibleName(_lbDeviceColor->text());
+    _ui.cardDeviceButtons->insertWidget(0, _lbDeviceColor);
+    _ui.cardDeviceButtons->insertWidget(1, _cbDeviceColor);
+
+    connect(_ui.lwDevices, &QListWidget::itemSelectionChanged, this, [this] {
+        const auto selected = SelectedDeviceAddress();
+        _ui.pbUnbind->setEnabled(selected.has_value());
+        _cbDeviceColor->setEnabled(selected.has_value());
+        _lbDeviceColor->setEnabled(selected.has_value());
+        if (selected.has_value()) {
+            const QSignalBlocker blocker{_cbDeviceColor};
+            const auto color = Core::Buds::ColorOf(GetCurrent().device_colors, *selected);
+            _cbDeviceColor->setCurrentIndex(_cbDeviceColor->findData(static_cast<int>(color)));
+        }
+    });
+    connect(_cbDeviceColor, &QComboBox::currentIndexChanged, this, [this](int index) {
+        const auto selected = SelectedDeviceAddress();
+        if (!selected.has_value() || index < 0) {
+            return;
+        }
+        const auto color =
+            static_cast<Core::Buds::DeviceColor>(_cbDeviceColor->itemData(index).toInt());
+        auto settings = ModifiableAccess();
+        settings->device_colors = Core::Buds::WithColor(settings->device_colors, *selected, color);
+    });
+    connect(_ui.pbAddDevice, &QPushButton::clicked, this, [this] { _binder->AddDevice(); });
+    UpdateDevices({});
     _ui.pbOpenLogsDirectory->setAutoDefault(false);
     for (auto *button : _ui.buttonBox->buttons()) {
         if (auto *pushButton = qobject_cast<QPushButton *>(button); pushButton != nullptr) {
@@ -141,17 +385,6 @@ SettingsWindow::SettingsWindow(
         &Theme::Manager::Instance(), &Theme::Manager::Changed, this,
         &SettingsWindow::UpdateDescriptions);
 
-#if !defined APD_DEBUG
-    _ui.navList->item(debugPageIndex)->setHidden(true);
-#else
-    connect(
-        _ui.cbAdvOverride, &QCheckBox::toggled, this, &SettingsWindow::On_cbAdvOverride_toggled);
-
-    connect(
-        _ui.teAdvOverride, &QTextEdit::textChanged, this,
-        &SettingsWindow::On_teAdvOverride_textChanged);
-#endif
-
     InitCreditsText();
 
     auto versionText =
@@ -163,9 +396,6 @@ SettingsWindow::SettingsWindow(
             .arg(QString{APD_BUILD_GIT_HASH}.left(7));
 #endif
     _ui.lbVersion->setText(versionText);
-
-    _ui.hsMaxReceivingRange->setMinimum(50);
-    _ui.hsMaxReceivingRange->setMaximum(100);
 
     for (const auto &locale : Utils::AvailableLocales()) {
         const auto displayName = locale.language() == QLocale::English
@@ -237,15 +467,15 @@ SettingsWindow::SettingsWindow(
         }
     });
 
-    connect(_ui.cbLidPopup, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(_ui.cbLowBatteryAlert, &QCheckBox::toggled, this, [this](bool checked) {
         if (_trigger) {
-            On_cbLidPopup_toggled(checked);
+            ModifiableAccess()->low_battery_alert = checked;
         }
     });
 
-    connect(_ui.hsMaxReceivingRange, &QSlider::valueChanged, this, [this](int value) {
+    connect(_ui.cbLidPopup, &QCheckBox::toggled, this, [this](bool checked) {
         if (_trigger) {
-            On_hsMaxReceivingRange_valueChanged(value);
+            On_cbLidPopup_toggled(checked);
         }
     });
 
@@ -303,6 +533,73 @@ SettingsWindow::SettingsWindow(
     });
 }
 
+void SettingsWindow::ShowPage(int index)
+{
+    if (index < 0 || index == _ui.pages->currentIndex()) {
+        return;
+    }
+    const bool animate = isVisible() && Motion::Enabled();
+    const QPixmap before = animate ? _ui.pages->grab() : QPixmap{};
+    _pageRise->stop();
+    _ui.pages->setCurrentIndex(index);
+    FitPagesToCurrent();
+    if (!animate) {
+        return;
+    }
+
+    // The old page lifts away as it fades; the new one rises from just below.
+    _pageFade->Play(
+        before, QRect{_ui.pages->pos(), before.deviceIndependentSize().toSize()}, Motion::kBase,
+        QPoint{0, -8});
+    auto *page = _ui.pages->currentWidget();
+    const QPoint rest = page->pos();
+    _pageRise->setTargetObject(page);
+    _pageRise->setStartValue(rest + QPoint{0, 12});
+    _pageRise->setEndValue(rest);
+    _pageRise->start();
+}
+
+bool SettingsWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == _ui.pagesScrollArea->viewport() && event->type() == QEvent::Resize) {
+        FitPagesToCurrent();
+    }
+    else if (
+        event->type() == QEvent::LayoutRequest &&
+        (watched == _ui.pages->currentWidget() || watched == _ui.pagesScrollAreaContents))
+    {
+        ScheduleFit();
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
+void SettingsWindow::ScheduleFit()
+{
+    if (std::exchange(_fitScheduled, true)) {
+        return;
+    }
+    QTimer::singleShot(0, this, [this] {
+        _fitScheduled = false;
+        FitPagesToCurrent();
+    });
+}
+
+void SettingsWindow::FitPagesToCurrent()
+{
+    // A stacked widget is as tall as its tallest page; let only the current one count, so a short
+    // page needs no scroll bar.
+    auto *page = _ui.pages->currentWidget();
+    if (page == nullptr) {
+        return;
+    }
+    // Wrapped descriptions make the height depend on the width they are laid out at: the
+    // viewport's, less the margins beside the pages.
+    const auto margins = _ui.pagesScrollLayout->contentsMargins();
+    const int width = _ui.pagesScrollArea->viewport()->width() - margins.left() - margins.right();
+    const int forWidth = page->hasHeightForWidth() ? page->heightForWidth(width) : -1;
+    _ui.pages->setFixedHeight(forWidth > 0 ? forWidth : page->sizeHint().height());
+}
+
 int SettingsWindow::GetTabCount() const
 {
     return _ui.pages->count();
@@ -323,7 +620,7 @@ int SettingsWindow::GetTabCurrentIndex() const
 
 int SettingsWindow::GetTabLastVisibleIndex() const
 {
-    return GetTabCount() - 2 /* Skip the Debug tab */;
+    return GetTabCount() - 1;
 }
 
 void SettingsWindow::SetTabIndex(int index)
@@ -339,7 +636,8 @@ void SettingsWindow::UpdateDescriptions()
 
     _ui.lbDescLowAudioLatency->setText(constMetaFields.low_audio_latency.Description());
     _ui.lbDescAutoEarDetection->setText(constMetaFields.automatic_ear_detection.Description());
-    _ui.lbDescLidPopup->setText(constMetaFields.popup_on_lid_open.Description());
+    _ui.lbDescLidPopup->setText(constMetaFields.popup_on_connect.Description());
+    _ui.lbDescLowBatteryAlert->setText(constMetaFields.low_battery_alert.Description());
     _ui.lbDescTrayQuickConnect->setText(constMetaFields.tray_quick_connect_enabled.Description());
     _ui.lbDescAudioAutoConnect->setText(constMetaFields.audio_auto_connect_enabled.Description());
 
@@ -383,8 +681,6 @@ void SettingsWindow::InitCreditsText()
             { "Qt 6", "https://www.qt.io/download-qt-installer", "LGPLv3", "https://doc.qt.io/qt-6/lgpl.html" },
             { "spdlog", "https://github.com/gabime/spdlog", "MIT", "https://github.com/gabime/spdlog/blob/v1.x/LICENSE" },
             { "cxxopts", "https://github.com/jarro2783/cxxopts", "MIT", "https://github.com/jarro2783/cxxopts/blob/master/LICENSE" },
-            { "cpr", "https://github.com/whoshuu/cpr", "MIT", "https://github.com/whoshuu/cpr/blob/master/LICENSE" },
-            { "json", "https://github.com/nlohmann/json", "MIT", "https://github.com/nlohmann/json/blob/develop/LICENSE.MIT" },
             { "SingleApplication", "https://github.com/itay-grudev/SingleApplication", "MIT", "https://github.com/itay-grudev/SingleApplication/blob/master/LICENSE" },
             { "pfr", "https://github.com/boostorg/pfr", "BSL-1.0", "https://github.com/boostorg/pfr/blob/develop/LICENSE_1_0.txt" },
             { "magic_enum", "https://github.com/Neargye/magic_enum", "MIT", "https://github.com/Neargye/magic_enum/blob/master/LICENSE" },
@@ -427,9 +723,7 @@ void SettingsWindow::Update(const Fields &fields, bool trigger)
     _ui.cbLowAudioLatency->setChecked(fields.low_audio_latency);
 
     _ui.cbAutoEarDetection->setChecked(fields.automatic_ear_detection);
-    _ui.cbLidPopup->setChecked(fields.popup_on_lid_open);
-
-    _ui.hsMaxReceivingRange->setValue(-fields.rssi_min);
+    _ui.cbLidPopup->setChecked(fields.popup_on_connect);
 
     auto [batteryOnTrayIconDisable, batteryOnTrayIconWhenLowBattery, batteryOnTrayIconAlways] =
         std::make_tuple(
@@ -450,7 +744,7 @@ void SettingsWindow::Update(const Fields &fields, bool trigger)
     _ui.rbDisplayBatteryOnTaskbarText->setChecked(batteryOnTaskbarText);
     _ui.rbDisplayBatteryOnTaskbarIcon->setChecked(batteryOnTaskbarIcon);
 
-    _ui.pbUnbind->setDisabled(fields.device_address == 0);
+    _ui.cbLowBatteryAlert->setChecked(fields.low_battery_alert);
 
     UpdateQuickConnectDevices(fields);
 
@@ -489,32 +783,6 @@ void SettingsWindow::UpdateQuickConnectDevices(const Fields &fields)
     _trigger = previousTrigger;
 }
 
-void SettingsWindow::UpdateAdvOverride()
-{
-    auto advsStr = _ui.teAdvOverride->toPlainText();
-    auto vAdvsStr = advsStr.split('\n', Qt::SkipEmptyParts);
-
-    std::vector<std::vector<uint8_t>> advs;
-
-    for (const auto &advStr : vAdvsStr) {
-
-        auto advBytesStr = advStr.split(' ', Qt::SkipEmptyParts);
-
-        std::vector<uint8_t> bytes;
-        for (const auto advByteStr : advBytesStr) {
-            bool success{false};
-            auto byte = advByteStr.toUInt(&success, 16);
-            APD_ASSERT(success);
-            bytes.emplace_back(byte);
-        }
-
-        advs.emplace_back(std::move(bytes));
-    }
-
-    Core::Debug::DebugConfig::GetInstance().UpdateAdvOverride(
-        _ui.cbAdvOverride->isChecked(), std::move(advs));
-}
-
 void SettingsWindow::showEvent(QShowEvent *event)
 {
     Update(GetCurrent(), false);
@@ -536,11 +804,8 @@ void SettingsWindow::On_cbLanguages_currentIndexChanged(int index)
     }
     else {
         _ui.cbLanguages->setCurrentIndex(_lastLanguageIndex);
-        // clang-format off
-        QDesktopServices::openUrl(QUrl{
-            "https://github.com/SpriteOvO/AirPodsDesktop/blob/main/CONTRIBUTING.md#-translation-guide"
-        });
-        // clang-format on
+        QDesktopServices::openUrl(
+            QUrl{QString{Config::UrlRepository} + "/blob/main/CONTRIBUTING.md#-translation-guide"});
     }
 }
 
@@ -560,10 +825,68 @@ void SettingsWindow::On_cbTrayQuickConnectDevice_currentIndexChanged(int index)
     ModifiableAccess()->tray_quick_connect_device_id = id;
 }
 
+std::optional<uint64_t> SettingsWindow::SelectedDeviceAddress() const
+{
+    const auto selected = _ui.lwDevices->selectedItems();
+    if (selected.isEmpty() || !selected.front()->data(Qt::UserRole).isValid()) {
+        return std::nullopt;
+    }
+    return selected.front()->data(Qt::UserRole).toULongLong();
+}
+
+QString SettingsWindow::DeviceColorName(Core::Buds::DeviceColor color)
+{
+    switch (color) {
+    case Core::Buds::DeviceColor::Black:
+        return tr("Black");
+    case Core::Buds::DeviceColor::SkyBlue:
+        return tr("Sky blue");
+    default:
+        return tr("White");
+    }
+}
+
 void SettingsWindow::On_pbUnbind_clicked()
 {
+    const auto address = SelectedDeviceAddress();
+    if (!address.has_value()) {
+        return;
+    }
     _ui.pbUnbind->setDisabled(true);
-    ModifiableAccess()->device_address = 0;
+    DeviceBinder::Remove(*address);
+}
+
+void SettingsWindow::UpdateDevices(const QList<Core::Buds::DeviceSummary> &devices)
+{
+    _devices = devices;
+    _ui.lwDevices->clear();
+    for (const auto &device : devices) {
+        const auto name = device.name.isEmpty() ? tr("Unknown earbuds") : device.name;
+        const auto status = device.active      ? tr("Showing")
+                            : device.connected ? tr("Connected")
+                                               : tr("Not connected");
+        // An escape, not the literal dot: the source has been mis-decoded as GBK before.
+        auto *item = new QListWidgetItem{name, _ui.lwDevices};
+        item->setData(Qt::UserRole, QVariant::fromValue<qulonglong>(device.address));
+        item->setData(DeviceItemDelegate::kStatusRole, status);
+        item->setData(
+            DeviceItemDelegate::kKindRole, device.active      ? DeviceItemDelegate::Showing
+                                           : device.connected ? DeviceItemDelegate::Connected
+                                                              : DeviceItemDelegate::NotConnected);
+        // An escape, not the literal dot: the source has been mis-decoded as GBK before.
+        item->setData(Qt::AccessibleTextRole, QStringLiteral(u"%1 \u00B7 %2").arg(name, status));
+    }
+    if (devices.isEmpty()) {
+        auto *item = new QListWidgetItem{tr("No earbuds bound yet"), _ui.lwDevices};
+        item->setFlags(Qt::NoItemFlags);
+    }
+    _ui.pbUnbind->setEnabled(false);
+    _cbDeviceColor->setEnabled(false);
+    _lbDeviceColor->setEnabled(false);
+    // With one pair there is nothing to choose: select it so its colour can be set right away.
+    if (devices.size() == 1) {
+        _ui.lwDevices->setCurrentRow(0);
+    }
 }
 
 void SettingsWindow::On_cbDisplayBatteryOnTrayIcon_toggled(TrayIconBatteryBehavior behavior)
@@ -598,27 +921,12 @@ void SettingsWindow::On_cbAutoEarDetection_toggled(bool checked)
 
 void SettingsWindow::On_cbLidPopup_toggled(bool checked)
 {
-    ModifiableAccess()->popup_on_lid_open = checked;
-}
-
-void SettingsWindow::On_hsMaxReceivingRange_valueChanged(int value)
-{
-    ModifiableAccess()->rssi_min = -value;
+    ModifiableAccess()->popup_on_connect = checked;
 }
 
 void SettingsWindow::On_pbOpenLogsDirectory_clicked()
 {
     Utils::File::OpenFileLocation(Logger::GetLogFilePath());
-}
-
-void SettingsWindow::On_cbAdvOverride_toggled(bool checked)
-{
-    UpdateAdvOverride();
-}
-
-void SettingsWindow::On_teAdvOverride_textChanged()
-{
-    UpdateAdvOverride();
 }
 
 } // namespace Gui

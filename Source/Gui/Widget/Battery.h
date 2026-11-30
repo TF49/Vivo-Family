@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <QTimer>
+#include <QVariantAnimation>
 #include <QWidget>
 
 namespace Gui::Widget {
@@ -75,6 +77,9 @@ public:
     };
     Q_ENUM(Badge)
 
+    // Space a ring keeps above itself, so the low-battery halo and swell are never clipped.
+    static constexpr int kRingHaloRoom = 5;
+
     explicit Battery(QWidget *parent = nullptr);
 
     Shape getShape() const;
@@ -98,6 +103,26 @@ public:
     bool isCharging() const;
     bool isShowText() const;
     qreal getTextPadding() const;
+
+    // Ring only: value and charging changes are animated (the arc sweeps and the number counts,
+    // the bolt pops in and breathes while charging, a drop to the alarm level pulses once).
+    // Off by default, so the taskbar gauges stay still.
+    void setAnimated(bool animated);
+    // The arc sweeps up from empty after `delayMs`, for the popup opening.
+    void playIntro(int delayMs);
+    // What the arc shows right now, which trails `getValue()` while it sweeps. For tests.
+    qreal displayedValue() const
+    {
+        return _displayValue;
+    }
+    bool isSweeping() const
+    {
+        return _sweep.state() == QAbstractAnimation::Running;
+    }
+    bool isPulsing() const
+    {
+        return _alarmPulse.state() == QAbstractAnimation::Running;
+    }
 
     // QSize sizeHint() const override;
     // QSize minimumSizeHint() const override;
@@ -134,6 +159,8 @@ Q_SIGNALS:
 
 private:
     constexpr static inline qreal ChargingPadding = 3;
+    // The part badge in front of a ring's percentage, as a share of the line height.
+    constexpr static inline qreal kBadgeShare = 0.86;
 
     ValueType _minValue{0};
     ValueType _maxValue{100};
@@ -162,6 +189,27 @@ private:
     QRectF _textRect{};
 
     QSizeF _batterySize{};
+
+    bool _animated{false};
+    qreal _displayValue{0};
+    // The arc sweeps from `_sweepFrom` to `_value`, after waiting `_sweepDelayShare` of the run.
+    qreal _sweepFrom{0};
+    qreal _sweepDelayShare{0};
+    QVariantAnimation _sweep;
+    qreal _boltScale{1.0};
+    QVariantAnimation _boltPop;
+    qreal _boltBreath{1.0};
+    QVariantAnimation _boltBreathing;
+    qreal _alarmLevel{0.0}; // 0 at rest, 1 at the top of a pulse
+    QVariantAnimation _alarmPulse;
+    // The intro's later beats; restarted, never stacked, when the popup opens again quickly.
+    QTimer _introBolt, _introAlarm;
+
+    bool animates() const;
+    void startSweep(qreal from, int delayMs);
+    void updateBreathing();
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 
     void paintBar(QPainter &painter);
     void paintRing(QPainter &painter);

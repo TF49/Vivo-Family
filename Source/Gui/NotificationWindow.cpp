@@ -13,9 +13,11 @@
 
 #include "MainWindow.h"
 #include "MainWindowPresentation.h"
+#include "Motion.h"
 #include "Theme.h"
 #include "Widget/ActivityIndicator.h"
 #include "Widget/CloseButton.h"
+#include "Widget/SnapshotFade.h"
 
 namespace Gui {
 
@@ -72,7 +74,7 @@ NotificationWindow::NotificationWindow(QWidget *parent)
     _title->setProperty("fontRole", "display");
     _title->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     _close->setObjectName("notificationClose");
-    connect(_close, &Widget::CloseButton::clicked, this, &QWidget::hide);
+    connect(_close, &Widget::CloseButton::clicked, this, &NotificationWindow::Dismiss);
 
     _activity->setObjectName("notificationActivity");
     _activity->hide();
@@ -106,13 +108,50 @@ NotificationWindow::NotificationWindow(QWidget *parent)
     layout->addSpacing(6);
     layout->addWidget(_message);
     _autoHide.setSingleShot(true);
-    connect(&_autoHide, &QTimer::timeout, this, &QWidget::hide);
+    connect(&_autoHide, &QTimer::timeout, this, &NotificationWindow::Dismiss);
     _placementTimer.setInterval(100);
     connect(&_placementTimer, &QTimer::timeout, this, &NotificationWindow::Place);
     connect(
         &Theme::Manager::Instance(), &Theme::Manager::Changed, this,
         &NotificationWindow::ApplyTheme);
     ApplyTheme();
+
+    _reveal = std::make_unique<Widget::PopupReveal>();
+    _reveal->SetLiveSource([this] { return GrabSnapshot(); });
+    _contentFade = new Widget::SnapshotFade{this};
+}
+
+NotificationWindow::~NotificationWindow() = default;
+
+QPixmap NotificationWindow::GrabSnapshot()
+{
+    _grabbingSnapshot = true;
+    auto snapshot = grab();
+    _grabbingSnapshot = false;
+    return snapshot;
+}
+
+void NotificationWindow::Dismiss()
+{
+    _autoHide.stop();
+    if (!isVisible()) {
+        // Still opening: shrink back from wherever it got to.
+        if (_reveal->IsPlaying()) {
+            _reveal->Play(GrabSnapshot(), _reveal->geometry(), kCornerRadius, false, [this] {
+                _reveal->hide();
+            });
+        }
+        return;
+    }
+    if (!Motion::Enabled()) {
+        hide();
+        return;
+    }
+    const auto snapshot = GrabSnapshot();
+    const QRect geometry{pos(), size()};
+    _contentFade->Stop();
+    hide();
+    _reveal->Play(snapshot, geometry, kCornerRadius, false, [this] { _reveal->hide(); });
 }
 
 void NotificationWindow::Show(
@@ -120,6 +159,8 @@ void NotificationWindow::Show(
     const QRect &trayGeometry)
 {
     _autoHide.stop();
+    // A card already up keeps its place and dissolves its old words into the new ones.
+    const QPixmap before = isVisible() && Motion::Enabled() ? grab() : QPixmap{};
     // Resolve the cursor fallback once, so overflow-tray notifications do not follow the mouse.
     if (!trayGeometry.isEmpty() || !isVisible() || _targetScreen == nullptr) {
         _targetScreen = QGuiApplication::screenAt(
@@ -143,7 +184,26 @@ void NotificationWindow::Show(
     layout()->activate();
     PlaceActivity();
     Place();
-    show();
+    if (isVisible()) {
+        if (!before.isNull()) {
+            _contentFade->Play(
+                before, QRect{QPoint{0, 0}, before.deviceIndependentSize().toSize()},
+                Motion::kBase);
+        }
+    }
+    else if (Motion::Enabled()) {
+        _reveal->Play(GrabSnapshot(), QRect{pos(), size()}, kCornerRadius, true, [this] {
+            show();
+            QTimer::singleShot(40, _reveal.get(), [this] {
+                if (isVisible()) {
+                    _reveal->hide();
+                }
+            });
+        });
+    }
+    else {
+        show();
+    }
     _placementTimer.start();
     if (!pending) {
         _autoHide.start(warning ? 8000 : 3500);
@@ -160,14 +220,17 @@ void NotificationWindow::Place()
     auto target = PopupPosition(available, size(), {24, 24});
     QRect card{target, size()};
     for (auto *window : QApplication::topLevelWidgets()) {
-        if (qobject_cast<MainWindow *>(window) == nullptr || !window->isVisible()) {
+        auto *mainWindow = qobject_cast<MainWindow *>(window);
+        if (mainWindow == nullptr || !window->isVisible()) {
             continue;
         }
-        const auto battery = window->frameGeometry();
+        // The card, not its window: the window is as tall as the tallest card.
+        const auto battery = mainWindow->CardGeometry();
         // Also avoid the battery card's destination while its slide-in is running.
-        const auto batteryTarget = PopupPosition(available, window->size(), {24, 24});
+        const auto batteryTarget = PopupPosition(available, window->size(), {24, 24}) +
+                                   QPoint{0, window->height() - battery.height()};
         if (window->screen() != targetScreen ||
-            (!card.intersects(battery) && !card.intersects(QRect{batteryTarget, window->size()})))
+            (!card.intersects(battery) && !card.intersects(QRect{batteryTarget, battery.size()})))
         {
             continue;
         }
@@ -182,6 +245,10 @@ void NotificationWindow::Place()
     }
     if (pos() != target) {
         move(target);
+    }
+    // Still opening: the growing card follows, so the real one takes over where it ended up.
+    if (!isVisible()) {
+        _reveal->Retarget(QRect{pos(), size()});
     }
 }
 
@@ -247,10 +314,7 @@ void NotificationWindow::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter{this};
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(Theme::Manager::Instance().Colors().mainSurface);
-    painter.drawRoundedRect(QRectF{rect()}, kCornerRadius, kCornerRadius);
+    Theme::PaintCardSurface(painter, QRectF{rect()}, kCornerRadius, !_grabbingSnapshot);
 }
 
 void NotificationWindow::hideEvent(QHideEvent *event)

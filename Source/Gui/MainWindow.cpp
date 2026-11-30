@@ -18,20 +18,18 @@
 
 #include "MainWindow.h"
 
-#include <QScreen>
+#include <QCloseEvent>
 #include <QCursor>
 #include <QFontMetrics>
-#include <QPainter>
 #include <QMessageBox>
-#include <QCloseEvent>
+#include <QPainter>
+#include <QScreen>
 
 #include <Config.h>
 #include "../Helper.h"
 #include "../Error.h"
-#include "../Core/AppleCP.h"
 #include "../Core/Settings.h"
-#include "UpdateWindow.h"
-#include "SelectWindow.h"
+#include "Motion.h"
 #include "Theme.h"
 
 using namespace std::chrono_literals;
@@ -40,11 +38,9 @@ namespace Gui {
 
 MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
 {
-    qRegisterMetaType<Core::AirPods::State>("Core::AirPods::State");
-    qRegisterMetaType<Core::Update::ReleaseInfo>("Core::Update::ReleaseInfo");
+    qRegisterMetaType<Core::Buds::State>("Core::Buds::State");
+    qRegisterMetaType<Core::Buds::NoiseMode>("Core::Buds::NoiseMode");
 
-    _animationView = new Widget::AnimationView{this};
-    _playback = new AnimationPlayback{*_animationView, this};
     _closeButton = new Widget::CloseButton{this};
 
     _ui.setupUi(this);
@@ -59,24 +55,85 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     setProperty(Theme::Manager::kSkipDwmProperty, true);
 
     _ui.pushButton->setProperty("cssClass", "accent");
+    _ui.pushButton->setProperty("shape", "capsule");
+    _ui.pushButton->setCursor(Qt::PointingHandCursor);
 
     auto titleFont = _ui.deviceLabel->font();
     titleFont.setWeight(QFont::Bold);
     _ui.deviceLabel->setFont(titleFont);
     _ui.deviceLabel->setTextFormat(Qt::PlainText);
-    // A long name wraps onto a second line like the iOS sheet; see `FitDeviceLabelFont`.
     _ui.deviceLabel->setWordWrap(true);
     _ui.deviceLabel->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     _ui.deviceLabel->setProperty("fontRole", "display");
 
+    for (auto *label : {_ui.statusLabel, _ui.hintLabel}) {
+        auto font = label->font();
+        font.setPointSizeF(label == _ui.statusLabel ? 9.0 : 8.5);
+        label->setFont(font);
+        label->setTextFormat(Qt::PlainText);
+    }
+
+    _scene = new Widget::DeviceScene{_ui.sceneContainer};
+    _scene->move(0, 0);
+
+    _cardAnimation = new QVariantAnimation{this};
+    _cardAnimation->setDuration(Motion::kGentle);
+    _cardAnimation->setEasingCurve(Motion::Enter());
+    connect(_cardAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        ApplyCardHeight(v.toReal());
+    });
+    _themeFade = new Widget::SnapshotFade{this};
+
+    _noiseControl = new Widget::SegmentedControl{_ui.noiseContainer};
+    _noiseControl->setGeometry(_ui.noiseContainer->rect());
+    _noiseControl->AddSegment(
+        Widget::SegmentedControl::Icon::NoiseCancelling,
+        NoiseModeName(Core::Buds::NoiseMode::NoiseCancelling));
+    _noiseControl->AddSegment(
+        Widget::SegmentedControl::Icon::Off, NoiseModeName(Core::Buds::NoiseMode::Off));
+    _noiseControl->AddSegment(
+        Widget::SegmentedControl::Icon::Transparency,
+        NoiseModeName(Core::Buds::NoiseMode::Transparency));
+
+    _leftBattery = new Widget::Battery{_ui.content};
+    _rightBattery = new Widget::Battery{_ui.content};
+    _caseBattery = new Widget::Battery{_ui.content};
+    for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
+        battery->setShape(Widget::Battery::Shape::Ring);
+        battery->setTextPadding(5);
+        battery->setBatterySize(36, 36);
+        battery->setAnimated(true);
+    }
+    _ui.layoutClose->addWidget(_closeButton);
+
+    _leftBatteryTransition = new Widget::Transition{_leftBattery};
+    _rightBatteryTransition = new Widget::Transition{_rightBattery};
+    _caseBatteryTransition = new Widget::Transition{_caseBattery};
+    _statusTransition = new Widget::Transition{_ui.statusLabel};
+    _statusTransition->SetRise(6);
+    _hintTransition = new Widget::Transition{_ui.hintLabel};
+    _hintTransition->SetRise(6);
+    _noiseTransition = new Widget::Transition{_ui.noiseContainer};
+
     ApplyTheme();
-    connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, &MainWindow::ApplyTheme);
+    connect(&Theme::Manager::Instance(), &Theme::Manager::AboutToChange, this, [this] {
+        // Picture the card in its old colours, to dissolve them into the new ones.
+        _themeSnapshot = Animating() ? grab(CardRect()) : QPixmap{};
+    });
+    connect(&Theme::Manager::Instance(), &Theme::Manager::Changed, this, [this] {
+        ApplyTheme();
+        if (!_themeSnapshot.isNull()) {
+            _themeFade->Play(_themeSnapshot, CardRect(), Motion::kGentle);
+            _themeSnapshot = {};
+        }
+    });
 
     connect(qApp, &QGuiApplication::applicationStateChanged, this, &MainWindow::OnAppStateChanged);
     connect(_ui.pushButton, &QPushButton::clicked, this, &MainWindow::OnButtonClicked);
-    connect(&_posAnimation, &QPropertyAnimation::finished, this, &MainWindow::OnPosMoveFinished);
-    connect(_animationView, &Widget::AnimationView::Clicked, this, &MainWindow::OnAnimationClicked);
     connect(_closeButton, &Widget::CloseButton::clicked, this, &MainWindow::DoHide);
+    connect(
+        _noiseControl, &Widget::SegmentedControl::SegmentClicked, this,
+        &MainWindow::OnNoiseSegmentClicked);
 
     connect(this, &MainWindow::UpdateStateSafely, this, &MainWindow::UpdateState);
     connect(this, &MainWindow::AvailableSafely, this, &MainWindow::Available);
@@ -87,114 +144,29 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     connect(
         this, &MainWindow::ShowWithoutActivatingSafely, this, &MainWindow::ShowWithoutActivating);
     connect(this, &MainWindow::HideSafely, this, &MainWindow::DoHide);
-    connect(
-        this, &MainWindow::VersionUpdateAvailableSafely, this, &MainWindow::VersionUpdateAvailable);
+    connect(this, &MainWindow::DeviceColorsChangedSafely, this, &MainWindow::Repaint);
 
-    _posAnimation.setDuration(500);
     _autoHideTimer->setObjectName("autoHideTimer");
     _autoHideTimer->callOnTimeout([this] { DoHide(); });
-    _lidSafetyTimer->setObjectName("lidSafetyTimer");
-    _lidSafetyTimer->setSingleShot(true);
-    _lidSafetyTimer->callOnTimeout([this] { DoHide(); });
-    _podsRowGeometry = _ui.podsBatteryContainer->geometry();
-    _podRingSpacing = _ui.layoutPods->spacing();
-    _caseRowGeometry = _ui.caseBatteryContainer->geometry();
-    _sceneFade.setDuration(500);
-    _sceneFade.setEasingCurve(QEasingCurve::InOutSine);
-    connect(&_sceneFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-        const qreal opacity = value.toReal();
-        if (_fadePhase == FadePhase::Out) {
-            if (_fadeMedia) {
-                _animationView->SetOpacity(opacity); // the outgoing picture, still playing
-            }
-            if (_fadeBatteries) {
-                // The snapshot is what was on screen when this phase began; it leaves in step
-                // with the picture, however far along the picture already was.
-                _batteryFade->SetSnapshotOpacity(_fadeFrom > 0.0 ? opacity / _fadeFrom : 0.0);
-            }
-        }
-        else if (_fadePhase == FadePhase::In) {
-            if (_fadeMedia) {
-                _animationView->SetOpacity(opacity); // the incoming picture
-            }
-            if (_fadeBatteries) {
-                const qreal remaining = _fadeFrom < 1.0 ? (1.0 - opacity) / (1.0 - _fadeFrom) : 0.0;
-                _batteryFade->SetCoverOpacity(remaining);
-                _batteryFade->SetSnapshotOpacity(remaining); // only set when a fade-in was resumed
-            }
-        }
-    });
-    connect(&_sceneFade, &QVariantAnimation::finished, this, [this] {
-        if (_fadePhase == FadePhase::Out) {
-            // Everything old is gone: swap the picture, then bring the new scene in together.
-            if (_fadeMedia && _cacheModel.has_value()) {
-                ShowMedia(_rotating);
-                _animationView->SetOpacity(0.0);
-            }
-            if (_fadeBatteries) {
-                _batteryFade->DropSnapshot();
-            }
-            StartSceneFade(FadePhase::In);
-        }
-        else {
-            _fadePhase = FadePhase::Idle;
-            if (_fadeBatteries) {
-                _batteryFade->Finish();
-            }
-            _animationView->SetOpacity(1.0);
-            _fadeMedia = _fadeBatteries = false;
-        }
+    _noiseConfirmTimer->setSingleShot(true);
+    _noiseConfirmTimer->callOnTimeout(this, &MainWindow::OnNoiseConfirmTimeout);
+    _hintTimer->setSingleShot(true);
+    _hintTimer->callOnTimeout([this] {
+        _transientHint = false;
+        ShowStandingHint();
     });
 
-    // Centred horizontally so the battery rows can be placed under it without a layout pass.
-    _ui.layoutAnimation->addWidget(_animationView, 0, 0, Qt::AlignHCenter);
-    for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
-        battery->setShape(Widget::Battery::Shape::Ring);
-        battery->setTextPadding(4);
-        battery->setBatterySize(28, 28);
-    }
-    _ui.layoutPods->addWidget(_leftBattery);
-    _ui.layoutPods->addWidget(_rightBattery);
-    _ui.layoutCase->addWidget(_caseBattery);
-    _ui.layoutClose->addWidget(_closeButton);
-
-    // Lay the view out once so `SetAnimation` can size it from its height; it stays hidden until
-    // there is a device to show.
-    _ui.layoutAnimation->activate();
-    _animationView->hide();
+    Repaint();
 }
 
-void MainWindow::StartUpdateChecks()
-{
-    _updateChecker.Start();
-}
+MainWindow::~MainWindow() = default;
 
-MainWindow::~MainWindow()
+void MainWindow::UpdateState(const Core::Buds::State &state)
 {
-    // Stop the decoder before QObject destroys the video surface child.
-    delete _playback;
-    _deviceQueryThread.request_stop();
-    if (_deviceQueryThread.joinable()) {
-        _deviceQueryThread.join();
-    }
-}
-
-void MainWindow::UpdateState(const Core::AirPods::State &state)
-{
-    LOG(Info, "MainWindow::UpdateState");
+    LOG(Trace, "MainWindow::UpdateState");
 
     _viewModel.UpdateState(state);
     Repaint();
-
-    // Lid state is only reported while the pods sit in the case, so with the pods out the last
-    // decision stands: an opened case keeps the popup, a closed one released it.
-    std::optional<bool> lidOpened;
-    if (state.caseBox.isBothPodsInCase) {
-        lidOpened = state.caseBox.isLidOpened;
-    }
-    if (lidOpened.has_value()) {
-        SetHoldForOpenLid(*lidOpened);
-    }
 }
 
 void MainWindow::Available()
@@ -211,7 +183,6 @@ void MainWindow::Unavailable()
 
     _viewModel.Unavailable();
     Repaint();
-    SetHoldForOpenLid(false);
 }
 
 void MainWindow::Disconnect()
@@ -220,7 +191,6 @@ void MainWindow::Disconnect()
 
     _viewModel.Disconnect();
     Repaint();
-    SetHoldForOpenLid(false);
 }
 
 void MainWindow::Bind()
@@ -239,46 +209,23 @@ void MainWindow::Unbind()
     Repaint();
 }
 
-void MainWindow::AskUserUpdate(const Core::Update::ReleaseInfo &releaseInfo)
+QString MainWindow::NoiseModeName(Core::Buds::NoiseMode mode)
 {
-    auto releaseVersion = releaseInfo.version.toString();
-
-    UpdateWindow updateWindow{releaseInfo};
-    updateWindow.exec();
-    const auto action = updateWindow.SelectedAction();
-    switch (action) {
-    case UpdateWindow::Action::Update:
-        LOG(Info, "VersionUpdate: User clicked Update.");
-
-        if (updateWindow.Result() == UpdateWindow::Outcome::KeepRunning) {
-            return;
-        }
-
-        Utils::Qt::QuitApplicationSafely();
-        return;
-
-    case UpdateWindow::Action::Skip:
-        LOG(Info, "VersionUpdate: User clicked Skip.");
-
-        Core::Settings::ModifiableAccess()->skipped_version = releaseVersion;
-
-        // Continue checking for new versions after the skipped version
-        break;
-
-    case UpdateWindow::Action::Later:
-        LOG(Info, "VersionUpdate: User clicked Later.");
-
-        _updateChecker.Stop();
-        break;
-
-    default:
-        LOG(Warn, "VersionUpdate: Unhandled user clicked button.");
-        break;
+    switch (mode) {
+    case Core::Buds::NoiseMode::NoiseCancelling:
+        return tr("Noise cancelling");
+    case Core::Buds::NoiseMode::Off:
+        return tr("Off");
+    case Core::Buds::NoiseMode::Transparency:
+        return tr("Transparency");
     }
+    return {};
 }
 
 void MainWindow::ChangeButtonAction(ButtonAction action)
 {
+    _buttonAction = action;
+
     switch (action) {
     case ButtonAction::NoButton:
         _ui.pushButton->setText("");
@@ -286,253 +233,370 @@ void MainWindow::ChangeButtonAction(ButtonAction action)
         return;
 
     case ButtonAction::Bind:
-        _ui.pushButton->setText(tr("Bind to AirPods"));
+        _ui.pushButton->setText(tr("Bind to vivo earbuds"));
         break;
 
     default:
         FatalError(std::format("Unhandled ButtonAction: '{}'", Helper::ToUnderlying(action)), true);
     }
 
-    _buttonAction = action;
     _ui.pushButton->show();
 }
 
-void MainWindow::SetAnimation(std::optional<Core::AirPods::Model> model, Core::AppleCP::Color color)
+void MainWindow::Repaint()
 {
-    // Compared by the render that will play, not by the advertised color: several color codes
-    // can share one render, and reloading it would restart the video for nothing.
-    const auto presentation = model.has_value() ? GetAnimationPresentation(model.value(), color)
-                                                : AnimationPresentation{};
-    if (model == _cacheModel && presentation.resource == _cacheResource) {
-        return;
+    const auto presentation = _viewModel.Present();
+    const bool hadDevice =
+        _lastPresentation.has_value() && _lastPresentation->deviceModel.has_value();
+    // Changes are animated while the popup is on screen; earbuds that just connected come out of
+    // the case they were drawn in.
+    const bool animate =
+        Animating() && _lastPresentation.has_value() && presentation.deviceModel.has_value();
+    _lastPresentation = presentation;
+
+    SetCardTarget(CardHeightFor(presentation), Animating());
+
+    FitDeviceLabelFont(presentation.title);
+    ChangeButtonAction(presentation.buttonAction);
+    UpdateStatusLine(presentation);
+
+    // Drawn in the colour picked for these earbuds; the dimmed hint keeps the last one.
+    if (presentation.deviceModel.has_value()) {
+        _scene->SetColor(
+            Core::Buds::ColorOf(
+                Core::Settings::GetCurrent().device_colors, presentation.deviceAddress),
+            Animating());
     }
 
-    if (!model.has_value()) {
-        StopAnimation();
-        _playback->SetAnimation({});
-        _podsCenter = 0.5;
-        _caseCenter.reset();
-        _still.reset();
-        _animationView->SetStillImage({});
+    // The scene stays as a drained, floating hint of the earbuds while none is connected, and
+    // lights up when they connect.
+    _scene->SetDormant(!presentation.deviceModel.has_value(), Animating());
+    if (presentation.deviceModel.has_value() && presentation.wear != WearSummary::Unknown) {
+        const auto &scene = presentation.scene;
+        _scene->SetPlacement(
+            {scene.leftInCase, scene.rightInCase, scene.leftInEar, scene.rightInEar}, animate);
+    }
+    else if (presentation.deviceModel.has_value()) {
+        _scene->SetPlacement({false, false, true, true}, animate);
     }
     else {
-        _videoAspect =
-            static_cast<qreal>(presentation.sourceSize.width()) / presentation.sourceSize.height();
-        _still = Widget::LoadDeviceStill(presentation.StillDirectory());
-        _animationView->SetStillImage(_still.has_value() ? _still->image : QImage{});
-        _animationView->setFixedWidth(MediaWidth(_rotating));
-        _playback->SetAnimation(presentation);
-        _podsCenter = presentation.podsCenter;
-        _caseCenter = presentation.caseCenter;
-
-        if (_isVisible) {
-            PlayAnimation();
-        }
-        else {
-            StopAnimation();
-        }
+        // Earbuds that disconnect in view are put back into the case as it drains.
+        _scene->SetPlacement({true, true, false, false}, Animating() && hadDevice);
     }
 
-    _cacheModel = model;
-    _cacheResource = presentation.resource;
+    UpdateBatteries(presentation);
+    UpdateNoiseControl(presentation);
 }
 
-void MainWindow::PlayAnimation()
+bool MainWindow::Animating() const
 {
-    _sceneFade.stop();
-    _fadePhase = FadePhase::Idle;
-    _fadeMedia = _fadeBatteries = false;
-    _batteryFade->Finish();
-    _animationView->SetOpacity(1.0);
-    ShowMedia(_rotating);
+    return _isVisible && isVisible() && Motion::Enabled();
 }
 
-void MainWindow::ShowMedia(bool rotating)
+int MainWindow::CardHeightFor(const MainWindowPresentation &presentation) const
 {
-    _shownRotating = rotating;
-    _animationView->SetShowStill(!rotating);
-    _animationView->setFixedWidth(MediaWidth(rotating));
-    _animationView->show();
-    // Place it now rather than on the next layout pass, so its first frame is not drawn at the
-    // previous model's position.
-    _ui.layoutAnimation->activate();
-    _playback->SetActive(rotating);
+    if (presentation.deviceModel.has_value()) {
+        return presentation.noiseMode.has_value() ? _cardFullHeight : _cardBatteriesHeight;
+    }
+    return presentation.buttonAction != ButtonAction::NoButton ? _cardButtonHeight
+                                                               : _cardPictureHeight;
 }
 
-int MainWindow::MediaWidth(bool rotating) const
+void MainWindow::SetCardTarget(int height, bool animate)
 {
-    // The still and the video are framed differently, so the view takes the width of whichever
-    // it shows; its height is the same for both.
-    const qreal aspect = !rotating && _still.has_value()
-                             ? static_cast<qreal>(_still->image.width()) / _still->image.height()
-                             : _videoAspect;
-    return qRound(_animationView->height() * aspect);
+    const bool running = _cardAnimation->state() == QAbstractAnimation::Running;
+    if (height == _cardTarget && (running || qFuzzyCompare(_cardHeight, height))) {
+        return;
+    }
+    _cardTarget = height;
+    _cardAnimation->stop();
+    if (!animate) {
+        ApplyCardHeight(height);
+        // Still opening: the growing card follows to its new size.
+        if (_isVisible && !isVisible() && _reveal->IsExpanding()) {
+            _reveal->SetBands(RevealBands());
+            _reveal->Retarget(CardGeometry());
+        }
+        return;
+    }
+    _cardAnimation->setStartValue(_cardHeight);
+    _cardAnimation->setEndValue(static_cast<qreal>(height));
+    _cardAnimation->start();
 }
 
-void MainWindow::StartSceneFade(FadePhase phase)
+void MainWindow::ApplyCardHeight(qreal height)
 {
-    _fadePhase = phase;
-    // Pick up from wherever the picture currently is, so a reversed hand-over never jumps.
-    const bool outgoing = phase == FadePhase::Out;
-    const bool resumed = _sceneFade.state() == QAbstractAnimation::Running;
-    _sceneFade.stop();
-    const qreal from = _fadeMedia ? _animationView->Opacity()
-                       : resumed  ? _sceneFade.currentValue().toReal()
-                                  : (outgoing ? 1.0 : 0.0);
-    _fadeFrom = from;
-    _sceneFade.setStartValue(from);
-    _sceneFade.setEndValue(outgoing ? 0.0 : 1.0);
-    _sceneFade.setDuration(qRound(500 * (outgoing ? from : 1.0 - from)) + 1);
-    _sceneFade.start();
+    // The card keeps its bottom edge and grows upwards, so the content rides on its top.
+    _cardHeight = height;
+    _ui.content->move(0, qRound(this->height() - height));
+    update();
 }
 
-void MainWindow::StopAnimation()
+QRect MainWindow::CardRect() const
 {
-    _playback->SetActive(false);
-    _animationView->hide();
-    _animationView->SetOpacity(1.0);
-    _fadeMedia = false;
+    const int top = qRound(height() - _cardHeight);
+    return {0, top, width(), height() - top};
 }
 
-QRect MainWindow::BatteryRowRect() const
+QRect MainWindow::CardGeometry() const
 {
-    const int top = (std::min)(_podsRowGeometry.y(), _caseRowGeometry.y());
-    const int bottom = (std::max)(_podsRowGeometry.bottom(), _caseRowGeometry.bottom());
-    return {0, top, width(), bottom - top + 1};
+    const int height = _cardTarget;
+    return {pos() + QPoint{0, this->height() - height}, QSize{width(), height}};
 }
 
-void MainWindow::LayoutBatteryRows()
+QList<qreal> MainWindow::RevealBands() const
 {
-    // Like iOS, each ring sits under the object it describes: the pods' ring(s) under the pods,
-    // the case ring under the case, a headset's ring under the headset. The view is centred in
-    // its cell, so its position follows from its width without waiting for a layout pass.
-    const QRect cell =
-        _ui.animationContainer->geometry().marginsRemoved(_ui.layoutAnimation->contentsMargins());
-    const int viewWidth = (std::min)(cell.width(), MediaWidth(_rotating));
-    const qreal viewLeft = cell.x() + (cell.width() - viewWidth) / 2.0;
+    QList<qreal> bands;
+    for (const auto top : _revealBands) {
+        if (top < _cardHeight) {
+            bands.append(top);
+        }
+    }
+    return bands;
+}
 
-    const auto centredUnder = [&](QRect row, qreal fraction) {
-        const int left = qRound(viewLeft + fraction * viewWidth - row.width() / 2.0);
-        row.moveLeft(std::clamp(left, 0, width() - row.width()));
-        return row;
+void MainWindow::PlayBatteryIntro()
+{
+    // After the card has mostly grown, left to right.
+    int delay = 160;
+    for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
+        if (!battery->isHidden()) {
+            battery->playIntro(delay);
+            delay += 70;
+        }
+    }
+}
+
+void MainWindow::UpdateStatusLine(const MainWindowPresentation &presentation)
+{
+    QString text;
+    if (presentation.deviceModel.has_value()) {
+        switch (presentation.wear) {
+        case WearSummary::BothInEar:
+            text = tr("Both earbuds in use");
+            break;
+        case WearSummary::LeftInEar:
+            text = tr("Left earbud in use");
+            break;
+        case WearSummary::RightInEar:
+            text = tr("Right earbud in use");
+            break;
+        case WearSummary::InCase:
+            text = tr("In the charging case");
+            break;
+        case WearSummary::OutOfCase:
+            text = tr("Out of the case");
+            break;
+        case WearSummary::Unknown:
+            text = tr("Connected");
+            break;
+        }
+    }
+    else {
+        switch (presentation.status) {
+        case Status::Disconnected:
+            text = tr("Connect your earbuds to this PC to see their status");
+            break;
+        case Status::Unbind:
+            text = tr("Bind your earbuds to get started");
+            break;
+        case Status::Unavailable:
+            text = tr("Bluetooth is not available");
+            break;
+        default:
+            break;
+        }
+    }
+    if (text != _ui.statusLabel->text() && !text.isEmpty()) {
+        _ui.statusLabel->setText(text);
+        _statusTransition->Refresh(Animating());
+    }
+    _statusTransition->SetShown(!text.isEmpty(), Animating());
+}
+
+void MainWindow::UpdateBatteries(const MainWindowPresentation &presentation)
+{
+    const bool animate = Animating();
+    std::vector<std::pair<Widget::Battery *, Widget::Transition *>> shown;
+    const auto apply = [&](Widget::Battery *widget, Widget::Transition *transition,
+                           const BatteryPresentation &battery) {
+        if (!battery.visible) {
+            transition->SetShown(false, animate);
+            return;
+        }
+
+        const bool appearing = widget->isHidden();
+        widget->setCharging(battery.charging);
+        widget->setValue(battery.value);
+        // A gauge that turns up in view (the case reports in) fills like the others did.
+        if (appearing && animate) {
+            widget->playIntro(Widget::Transition::kFadeDuration / 2);
+        }
+        static_assert(
+            static_cast<int>(Widget::Battery::Badge::Case) == static_cast<int>(BatteryBadge::Case),
+            "BatteryBadge and Widget::Battery::Badge must line up");
+        widget->setBadge(static_cast<Widget::Battery::Badge>(battery.badge));
+        shown.emplace_back(widget, transition);
     };
 
-    // In the still scene each pod has its own ring, as far apart as the pods are drawn: the two
-    // rings lean towards each other and the spacing between them sets the distance. A lone ring
-    // stays in the middle, like the rings of every other scene.
-    const bool still = !_rotating && _still.has_value();
-    const bool apart = still && !_leftBattery->isHidden() && !_rightBattery->isHidden();
-    int ringSpacing = _podRingSpacing;
-    if (apart) {
-        const qreal ringDistance = (_still->rightCenter - _still->leftCenter) * viewWidth;
-        const qreal ringWidth = (_leftBattery->width() + _rightBattery->width()) / 2.0;
-        ringSpacing = (std::max)(0, qRound(ringDistance - ringWidth));
-    }
-    _ui.layoutPods->setAlignment(_leftBattery, apart ? Qt::AlignRight : Qt::Alignment{});
-    _ui.layoutPods->setAlignment(_rightBattery, apart ? Qt::AlignLeft : Qt::Alignment{});
-    if (_ui.layoutPods->spacing() != ringSpacing) {
-        _ui.layoutPods->setSpacing(ringSpacing);
-    }
+    apply(_leftBattery, _leftBatteryTransition, presentation.leftBattery);
+    apply(_rightBattery, _rightBatteryTransition, presentation.rightBattery);
+    apply(_caseBattery, _caseBatteryTransition, presentation.caseBattery);
 
-    const qreal podsCenter = still ? (_still->leftCenter + _still->rightCenter) / 2.0 : _podsCenter;
-    const std::optional<qreal> caseCenter = still ? std::optional{_still->caseCenter} : _caseCenter;
-
-    const QRect podsRow = centredUnder(_podsRowGeometry, podsCenter);
-    if (_ui.podsBatteryContainer->geometry() != podsRow) {
-        _ui.podsBatteryContainer->setGeometry(podsRow);
-    }
-    const QRect caseRow =
-        caseCenter.has_value() ? centredUnder(_caseRowGeometry, *caseCenter) : _caseRowGeometry;
-    if (_ui.caseBatteryContainer->geometry() != caseRow) {
-        _ui.caseBatteryContainer->setGeometry(caseRow);
+    // One centred row with the rings an equal step apart.
+    constexpr int kStep = 84;
+    const qreal firstCenter = width() / 2.0 - kStep * (static_cast<qreal>(shown.size()) - 1) / 2;
+    for (size_t i = 0; i < shown.size(); ++i) {
+        const auto &[widget, transition] = shown[i];
+        const int centerX = qRound(firstCenter + kStep * static_cast<qreal>(i));
+        // A ring that appears takes its place first and fades in there; the others glide over.
+        transition->MoveTo({centerX - widget->width() / 2, _batteryTop}, animate);
+        transition->SetShown(true, animate);
     }
 }
 
-void MainWindow::BindDevice()
+void MainWindow::UpdateNoiseControl(const MainWindowPresentation &presentation)
 {
-    LOG(Info, "BindDevice");
+    const bool visible = presentation.deviceModel.has_value() && presentation.noiseMode.has_value();
+    _noiseTransition->SetShown(visible, Animating());
 
-    if (_deviceQueryRunning.exchange(true)) {
-        LOG(Info, "Ignore duplicate device query while one is already running.");
+    if (!visible) {
+        _pendingNoiseMode.reset();
+        _noiseConfirmTimer->stop();
+        _noiseControl->SetPending(false);
+        _hintTimer->stop();
+        _transientHint = false;
+        _hintTransition->SetShown(false, Animating());
         return;
     }
 
-    if (_deviceQueryThread.joinable()) {
-        _deviceQueryThread.join();
-    }
+    const auto actual = static_cast<int>(*presentation.noiseMode);
+    _noiseControl->setEnabled(presentation.noiseControlEnabled);
 
-    _deviceQueryThread = std::jthread{[this](std::stop_token stopToken) {
-        Core::OS::Windows::Winrt::Initialize();
-        auto devices = Core::AirPods::GetDevices();
-        if (stopToken.stop_requested()) {
+    if (_pendingNoiseMode.has_value()) {
+        if (presentation.noiseMode == _pendingNoiseMode) {
+            LOG(Info, "Noise mode switch confirmed.");
+            _pendingNoiseMode.reset();
+            _noiseConfirmTimer->stop();
+            _noiseControl->SetPending(false);
+            _noiseControl->SetSelected(actual);
+            _noiseControl->PlayConfirm(actual);
+            ShowHint(
+                tr("Switched to %1").arg(NoiseModeName(*presentation.noiseMode)), HintTone::Success,
+                2s);
             return;
         }
+        if (!presentation.noiseControlEnabled) {
+            // Both earbuds were taken off before the switch was confirmed.
+            _pendingNoiseMode.reset();
+            _noiseConfirmTimer->stop();
+            _noiseControl->SetPending(false);
+            _noiseControl->SetSelected(actual);
+            _hintTimer->stop();
+            _transientHint = false;
+        }
+        else {
+            return; // keep the pill on the requested mode until the earbuds answer
+        }
+    }
+    else {
+        _noiseControl->SetSelected(actual);
+    }
 
-        QMetaObject::invokeMethod(
-            this,
-            [this, devices = std::move(devices)]() mutable {
-                _deviceQueryRunning = false;
-                ShowDeviceSelector(std::move(devices));
-            },
-            Qt::QueuedConnection);
-    }};
+    if (!_transientHint) {
+        ShowStandingHint();
+    }
 }
 
-void MainWindow::ShowDeviceSelector(std::vector<Core::Bluetooth::Device> devices)
+void MainWindow::ShowHint(const QString &text, HintTone tone, std::chrono::milliseconds duration)
 {
-    if (devices.empty()) {
-        QMessageBox::warning(
-            this, Config::ProgramName,
-            QMessageBox::tr("No paired device found.\n"
-                            "You need to pair your AirPods in Windows Bluetooth Settings first."));
-        return;
+    const auto &colors = Theme::Manager::Instance().Colors();
+    QColor color;
+    switch (tone) {
+    case HintTone::Normal:
+        color = colors.mainTextSecondary;
+        break;
+    case HintTone::Success:
+        color = colors.dark ? QColor{"#30D158"} : QColor{"#248A3D"};
+        break;
+    case HintTone::Warning:
+        color = colors.dark ? QColor{"#FF9F0A"} : QColor{"#C93400"};
+        break;
+    }
+    if (text.isEmpty()) {
+        // Faded out with its last words.
+        _hintTransition->SetShown(false, Animating());
+    }
+    else {
+        const bool changed = text != _ui.hintLabel->text() || _ui.hintLabel->isHidden();
+        Utils::Qt::SetPaletteColor(_ui.hintLabel, QPalette::WindowText, color);
+        _ui.hintLabel->setText(text);
+        if (changed && _hintTransition->IsShown() && !_ui.hintLabel->isHidden()) {
+            _hintTransition->Refresh(Animating());
+        }
+        _hintTransition->SetShown(true, Animating());
     }
 
-    int selectedIndex = 0;
-
-    if (devices.size() > 1) {
-        QStringList deviceNames;
-        for (const auto &device : devices) {
-            auto deviceName = device.GetName();
-
-            LOG(Trace, "Device name: '{}'", deviceName);
-            LOG(Trace, "GetProductId: '{}' GetVendorId: '{}'", device.GetProductId(),
-                device.GetVendorId());
-            deviceNames.append(QString::fromStdString(deviceName));
-        }
-
-        SelectWindow selector{tr("Please select your AirPods device below."), deviceNames, this};
-        if (selector.exec() == -1) {
-            LOG(Warn, "selector.exec() == -1");
-            return;
-        }
-
-        if (!selector.HasResult()) {
-            LOG(Info, "No result for selector.");
-            return;
-        }
-
-        selectedIndex = selector.GetSeletedIndex();
-        APD_ASSERT(selectedIndex >= 0 && selectedIndex < devices.size());
+    _transientHint = duration > 0ms;
+    if (_transientHint) {
+        _hintTimer->start(duration);
     }
-
-    const auto &selectedDevice = devices.at(selectedIndex);
-
-    LOG(Info, "Selected device index: '{}', device name: '{}'. Bound to this device.",
-        selectedIndex, selectedDevice.GetName());
-
-    Core::Settings::ModifiableAccess()->device_address = selectedDevice.GetAddress();
+    else {
+        _hintTimer->stop();
+    }
 }
 
-void MainWindow::SetHoldForOpenLid(bool hold)
+void MainWindow::ShowStandingHint()
 {
-    if (hold == _holdForOpenLid) {
+    const bool needsWearing = _lastPresentation.has_value() &&
+                              _lastPresentation->noiseMode.has_value() &&
+                              !_lastPresentation->noiseControlEnabled;
+    ShowHint(
+        needsWearing ? tr("Wear an earbud to switch noise control") : QString{}, HintTone::Normal,
+        0ms);
+}
+
+void MainWindow::OnNoiseSegmentClicked(int index)
+{
+    if (!_lastPresentation.has_value() || !_lastPresentation->noiseMode.has_value()) {
         return;
     }
-    _holdForOpenLid = hold;
-    // Re-apply the last request rather than forcing a start, so a popup the user is hovering or
-    // has activated keeps no timer running.
+
+    const auto mode = static_cast<Core::Buds::NoiseMode>(index);
+    if (!_lastPresentation->noiseControlEnabled) {
+        ShowHint(tr("Wear an earbud to switch noise control"), HintTone::Warning, 3s);
+        return;
+    }
+    if (!_pendingNoiseMode.has_value() && _lastPresentation->noiseMode == mode) {
+        return;
+    }
+
+    LOG(Info, "User selected noise mode '{}'", Helper::ToString(mode));
+    _pendingNoiseMode = mode;
+    _noiseControl->SetSelected(index);
+    _noiseControl->SetPending(true);
+    _noiseConfirmTimer->start(kNoiseConfirmTimeout);
+    ShowHint(
+        tr("Switching to %1...").arg(NoiseModeName(mode)), HintTone::Normal,
+        kNoiseConfirmTimeout + 1s);
+
+    emit NoiseModeRequested(mode);
     ControlAutoHideTimer(_autoHideRequested);
+}
+
+void MainWindow::OnNoiseConfirmTimeout()
+{
+    if (!_pendingNoiseMode.has_value()) {
+        return;
+    }
+
+    LOG(Warn, "The earbuds did not confirm the noise mode switch.");
+    _pendingNoiseMode.reset();
+    _noiseControl->SetPending(false);
+    if (_lastPresentation.has_value() && _lastPresentation->noiseMode.has_value()) {
+        _noiseControl->SetSelected(static_cast<int>(*_lastPresentation->noiseMode));
+    }
+    ShowHint(tr("No response from the earbuds. Wear them and try again."), HintTone::Warning, 4s);
 }
 
 void MainWindow::ControlAutoHideTimer(bool start)
@@ -541,114 +605,11 @@ void MainWindow::ControlAutoHideTimer(bool start)
 
     _autoHideRequested = start;
 
-    if (start && _isVisible && _holdForOpenLid) {
-        // Like iOS: the sheet stays while the case sits open, even as pods are taken out; the
-        // safety timer only guards against a lid close we never get to see.
-        _autoHideTimer->stop();
-        if (!_lidSafetyTimer->isActive()) {
-            _lidSafetyTimer->start(90s);
-        }
-    }
-    else if (start && _isVisible) {
-        _lidSafetyTimer->stop();
+    if (start && _isVisible) {
         _autoHideTimer->start(10s);
     }
     else {
-        _lidSafetyTimer->stop();
         _autoHideTimer->stop();
-    }
-}
-
-void MainWindow::VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo, bool silent)
-{
-    LOG(Info, "MainWindow::VersionUpdateAvailable: silent: `{}`", silent);
-
-    if (!silent) {
-        AskUserUpdate(releaseInfo);
-    }
-    else {
-        emit SilentUpdateAvailable(releaseInfo);
-    }
-}
-
-void MainWindow::Repaint()
-{
-    const auto presentation = _viewModel.Present();
-
-    const bool batteriesChanged =
-        _lastPresentation.has_value() &&
-        (_lastPresentation->leftBattery != presentation.leftBattery ||
-         _lastPresentation->rightBattery != presentation.rightBattery ||
-         _lastPresentation->caseBattery != presentation.caseBattery ||
-         _lastPresentation->scene != presentation.scene ||
-         _lastPresentation->animationModel != presentation.animationModel);
-
-    // Snapshot the battery row before anything moves; the old look then leaves together with
-    // the old picture, and the new row arrives together with the new one.
-    const QRect batteryRow = BatteryRowRect();
-    QPixmap before;
-    if (_isVisible && _lastPresentation.has_value() &&
-        (batteriesChanged || _batteryFade->IsRunning()))
-    {
-        // Taken with any running overlay still in place: the fade resumes from exactly what
-        // is on screen right now.
-        before = grab(batteryRow);
-    }
-
-    FitDeviceLabelFont(presentation.title);
-    ChangeButtonAction(presentation.buttonAction);
-    // One pod out of the case is the one scene iOS shows as a still.
-    _rotating = presentation.scene != Scene::OnePodOut;
-    SetAnimation(presentation.animationModel, presentation.animationColor);
-
-    const auto applyBattery = [](Widget::Battery *widget, const BatteryPresentation &battery) {
-        if (!battery.visible) {
-            widget->hide();
-            return;
-        }
-
-        widget->setCharging(battery.charging);
-        widget->setValue(battery.value);
-        static_assert(
-            static_cast<int>(Widget::Battery::Badge::Case) == static_cast<int>(BatteryBadge::Case),
-            "BatteryBadge and Widget::Battery::Badge must line up");
-        widget->setBadge(static_cast<Widget::Battery::Badge>(battery.badge));
-        widget->show();
-    };
-
-    applyBattery(_leftBattery, presentation.leftBattery);
-    applyBattery(_rightBattery, presentation.rightBattery);
-    applyBattery(_caseBattery, presentation.caseBattery);
-    LayoutBatteryRows();
-    _lastPresentation = presentation;
-
-    if (!_isVisible) {
-        return; // `PlayAnimation` puts up the right picture when the popup shows
-    }
-    const bool mediaChanged = _cacheModel.has_value() && _shownRotating != _rotating;
-    if (!mediaChanged && before.isNull()) {
-        return;
-    }
-
-    if (!before.isNull()) {
-        _ui.podsBatteryContainer->layout()->activate();
-        _ui.caseBatteryContainer->layout()->activate();
-        _batteryFade->Begin(before, batteryRow);
-        _fadeBatteries = true;
-    }
-    _fadeMedia = _fadeMedia || mediaChanged;
-
-    // Whatever is on screen keeps doing its thing (the video keeps turning) while it fades out;
-    // only then does the new scene fade in. A change caught mid-fade continues from where the
-    // previous one got to.
-    if (_fadePhase != FadePhase::Idle && _fadeMedia && _shownRotating == _rotating) {
-        // The picture on screen is the one wanted: either the target flipped back to what was
-        // fading out, or another update arrived while the new picture was fading in. It fades
-        // in from where it is, and the battery row dissolves to its new look alongside.
-        StartSceneFade(FadePhase::In);
-    }
-    else {
-        StartSceneFade(FadePhase::Out);
     }
 }
 
@@ -658,6 +619,7 @@ void MainWindow::ApplyTheme()
 
     Utils::Qt::SetPaletteColor(this, QPalette::Window, colors.mainSurface);
     Utils::Qt::SetPaletteColor(_ui.deviceLabel, QPalette::WindowText, colors.mainText);
+    Utils::Qt::SetPaletteColor(_ui.statusLabel, QPalette::WindowText, colors.mainTextSecondary);
 
     for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
         battery->setNormalColor(colors.batteryNormal);
@@ -670,8 +632,21 @@ void MainWindow::ApplyTheme()
         Utils::Qt::SetPaletteColor(battery, QPalette::WindowText, colors.mainText);
     }
 
+    const auto track =
+        colors.dark ? colors.mainSurface.lighter(140) : colors.mainSurface.darker(106);
+    _noiseControl->SetColors({
+        .track = track,
+        .pill = colors.accent,
+        .text = colors.mainText,
+        .selectedText = colors.accentText,
+        .hover = colors.dark ? track.lighter(125) : track.darker(106),
+    });
+
     // Restyling can put back the title's font from before it was fitted; fit it again.
     FitDeviceLabelFont(_ui.deviceLabel->accessibleName());
+    if (!_transientHint) {
+        ShowStandingHint();
+    }
 
     _closeButton->update();
     update();
@@ -682,17 +657,15 @@ void MainWindow::paintEvent(QPaintEvent *event)
     Q_UNUSED(event);
 
     QPainter painter{this};
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(Theme::Manager::Instance().Colors().mainSurface);
-    painter.drawRoundedRect(QRectF{rect()}, _windowCornerRadius, _windowCornerRadius);
+    // The reveal outlines its own growing shape; a snapshot with the outline baked in would show
+    // a second, smaller one while it is scaled up inside that shape.
+    Theme::PaintCardSurface(painter, QRectF{CardRect()}, _windowCornerRadius, !_grabbingSnapshot);
 }
 
 void MainWindow::FitDeviceLabelFont(const QString &text)
 {
-    // Laid out like the iOS sheet: the title is centred on the window with its first line at
-    // the measured height, and a name too long for one line wraps onto a second before the
-    // font shrinks.
+    // The title is centred on the window with its first line at a fixed height; a name too long
+    // for one line wraps onto a second before the font shrinks.
     const int availableWidth = _titleMaximumWidth;
     const int left = (width() - availableWidth) / 2;
 
@@ -716,14 +689,6 @@ void MainWindow::FitDeviceLabelFont(const QString &text)
             textHeight = firstLineHeight;
             break;
         }
-        const auto wrapped = metrics.boundingRect(
-            QRect{0, 0, availableWidth, QWIDGETSIZE_MAX}, Qt::AlignHCenter | Qt::TextWordWrap,
-            text);
-        // At most two lines; a third would run into the picture.
-        if (wrapped.width() <= availableWidth && wrapped.height() < firstLineHeight * 5 / 2) {
-            textHeight = wrapped.height();
-            break;
-        }
         if (size <= _deviceLabelMinimumPointSize) {
             displayText = metrics.elidedText(text, Qt::ElideMiddle, availableWidth);
             firstLineHeight = textHeight = lineHeight(metrics, displayText);
@@ -745,42 +710,82 @@ void MainWindow::OnAppStateChanged(Qt::ApplicationState state)
     ControlAutoHideTimer(_isVisible && state != Qt::ApplicationActive);
 }
 
-void MainWindow::OnPosMoveFinished()
-{
-    if (!_isVisible) {
-        hide();
-    }
-}
-
-void MainWindow::OnAnimationClicked()
-{
-#if defined APD_DEBUG
-    using namespace Core::AirPods;
-
-    static Model next = Model::AirPods_1;
-
-    _ui.deviceLabel->setText(Helper::ToString(next));
-    SetAnimation(next, Core::AppleCP::Color::White);
-
-    next = static_cast<Model>(Helper::ToUnderlying(next) + 1);
-    if (next >= Model::_Max) {
-        next = Model::AirPods_1;
-    }
-#endif
-}
-
 void MainWindow::OnButtonClicked()
 {
     switch (_buttonAction) {
     case ButtonAction::Bind:
         LOG(Info, "User clicked 'Bind'");
-        BindDevice();
+        _binder->AddDevice();
         break;
 
     default:
         FatalError(
             std::format("Unhandled ButtonAction: '{}'", Helper::ToUnderlying(_buttonAction)), true);
     }
+}
+
+QPoint MainWindow::TargetPosition() const
+{
+    auto *targetScreen = QGuiApplication::screenAt(QCursor::pos());
+    if (targetScreen == nullptr) {
+        targetScreen = screen();
+    }
+    return PopupPosition(targetScreen->availableGeometry(), size(), _screenMargin);
+}
+
+void MainWindow::Reveal(bool activate)
+{
+    LOG(Trace, "MainWindow: Reveal");
+
+    // The card grows out of a capsule in a window of its own; this window shows once it is whole.
+    const auto target = TargetPosition();
+    move(target);
+    ensurePolished();
+    ApplyTheme();
+    // Opened at the size of what it shows, without growing into it.
+    SetCardTarget(_cardTarget, false);
+    ApplyCardHeight(_cardTarget);
+
+    _isVisible = true;
+    const auto showCard = [this, activate] {
+        setAttribute(Qt::WA_ShowWithoutActivating, !activate);
+        QDialog::show();
+        setAttribute(Qt::WA_ShowWithoutActivating, false);
+        if (activate) {
+            raise();
+            activateWindow();
+        }
+    };
+    if (!Motion::Enabled()) {
+        _reveal->Stop();
+        showCard();
+        return;
+    }
+
+    _revealSnapshot = GrabSnapshot();
+    _reveal->SetBands(RevealBands());
+    _reveal->SetLiveSource([this] { return GrabSnapshot(); });
+    PlayBatteryIntro();
+    _reveal->Play(_revealSnapshot, CardGeometry(), _windowCornerRadius, true, [this, showCard] {
+        if (!_isVisible) {
+            return;
+        }
+        showCard();
+        // Handed over once the real card is on screen, so there is never a blank frame.
+        QTimer::singleShot(40, _reveal.get(), [this] {
+            if (isVisible()) {
+                _reveal->hide();
+            }
+        });
+    });
+}
+
+QPixmap MainWindow::GrabSnapshot()
+{
+    _grabbingSnapshot = true;
+    auto snapshot = grab(CardRect());
+    _grabbingSnapshot = false;
+    return snapshot;
 }
 
 void MainWindow::DoHide()
@@ -791,103 +796,83 @@ void MainWindow::DoHide()
         return;
     }
     _isVisible = false;
-
     ControlAutoHideTimer(false);
 
-    const auto screenGeometry = screen()->geometry();
+    if (!Motion::Enabled()) {
+        _reveal->Stop();
+        hide();
+        return;
+    }
 
-    // Leaving is quicker than arriving: the popup is out of the way in a quarter second.
-    _posAnimation.stop();
-    _posAnimation.setDuration(250);
-    _posAnimation.setEasingCurve(QEasingCurve::InCubic);
-    _posAnimation.setStartValue(pos());
-    _posAnimation.setEndValue(QPoint{x(), screenGeometry.bottom() + 1});
-    _posAnimation.start();
+    // Closing while it still opens: the same card shrinks back from where it got to.
+    if (!isVisible()) {
+        _reveal->Play(_revealSnapshot, _reveal->geometry(), _windowCornerRadius, false, [this] {
+            _reveal->hide();
+        });
+        return;
+    }
+
+    // Closed at the size it is heading to, so the picture and the shrinking card agree.
+    _cardAnimation->stop();
+    ApplyCardHeight(_cardTarget);
+    _revealSnapshot = GrabSnapshot();
+    const QRect geometry = CardGeometry();
+    _themeFade->Stop();
+    hide();
+    _reveal->Play(
+        _revealSnapshot, geometry, _windowCornerRadius, false, [this] { _reveal->hide(); });
 }
 
 void MainWindow::showEvent(QShowEvent *event)
 {
     QDialog::showEvent(event);
     // The popup is created at startup but polished only when first shown, and that polish puts
-    // back the title colour it had before any theme switch in between (e.g. Windows turning
-    // light in the morning). Re-apply the current colours now that polishing is done.
+    // back the title colour it had before any theme switch in between. Re-apply the current
+    // colours now that polishing is done.
     ApplyTheme();
-    BeginShow(true);
+    BeginShow();
 }
 
 void MainWindow::Show()
 {
     if (isVisible()) {
-        BeginShow(false);
+        BeginShow();
     }
-    else {
-        QDialog::show();
+    else if (!(_isVisible && _reveal->IsPlaying())) {
+        Reveal(true);
     }
 }
 
-// Used when the popup opens by itself (the case lid opened), so it doesn't pull focus away from
+// Used when the popup opens by itself (the earbuds connected), so it doesn't pull focus away from
 // the app in use, e.g. a full-screen game.
 //
 void MainWindow::ShowWithoutActivating()
 {
-    setAttribute(Qt::WA_ShowWithoutActivating, true);
-    Show();
-    setAttribute(Qt::WA_ShowWithoutActivating, false);
+    if (isVisible()) {
+        BeginShow();
+    }
+    else if (!(_isVisible && _reveal->IsPlaying())) {
+        Reveal(false);
+    }
 }
 
-void MainWindow::BeginShow(bool fromHidden)
+void MainWindow::BeginShow()
 {
     LOG(Trace, "MainWindow: Show");
 
-    auto targetScreen = QGuiApplication::screenAt(QCursor::pos());
-    if (targetScreen == nullptr) {
-        targetScreen = screen();
-    }
-
-    const auto availableGeometry = targetScreen->availableGeometry();
-    const auto screenGeometry = targetScreen->geometry();
-    const auto target = PopupPosition(availableGeometry, size(), _screenMargin);
-    const bool changingScreen = screen() != targetScreen;
-
-    if (changingScreen && !fromHidden) {
-        // Hide before the native DPI transition so an intermediate resize is never painted.
-        hide();
-        QDialog::show();
-        return;
-    }
-
-    if (_isVisible && !changingScreen &&
-        (pos() == target || (_posAnimation.state() == QAbstractAnimation::Running &&
-                             _posAnimation.endValue().toPoint() == target)))
-    {
-        ControlAutoHideTimer(true);
-        return;
+    // Follow the cursor to another screen when shown again there.
+    const auto target = TargetPosition();
+    if (pos() != target) {
+        move(target);
     }
     _isVisible = true;
-    PlayAnimation();
     ControlAutoHideTimer(true);
-
-    _posAnimation.stop();
-    if (fromHidden || changingScreen) {
-        // Resolve the native monitor and its DPI inside the destination screen before
-        // positioning the slide origin outside it.
-        move(target);
-        move(target.x(), screenGeometry.bottom() + 1);
-    }
-    _posAnimation.setDuration(500);
-    _posAnimation.setEasingCurve(QEasingCurve::OutExpo);
-    _posAnimation.setStartValue(pos());
-    _posAnimation.setEndValue(target);
-    _posAnimation.start();
 }
 
 void MainWindow::hideEvent(QHideEvent *event)
 {
     _isVisible = false;
-    _batteryFade->hide();
-    _posAnimation.stop();
     ControlAutoHideTimer(false);
-    StopAnimation();
     QDialog::hideEvent(event);
 }
 

@@ -34,7 +34,6 @@ TrayIcon::TrayIcon(
 {
     Theme::ConfigurePopupSurface(_menu);
 
-    connect(_actionNewVersion, &QAction::triggered, this, &TrayIcon::OnNewVersionClicked);
     connect(_actionLowAudioLatency, &QAction::triggered, this, [](bool enabled) {
         Core::Settings::ModifiableAccess()->low_audio_latency = enabled;
     });
@@ -51,10 +50,32 @@ TrayIcon::TrayIcon(
     connect(
         this, &TrayIcon::OnLowAudioLatencyChangedSafely, this, &TrayIcon::OnLowAudioLatencyChanged);
 
-    _actionNewVersion->setVisible(false);
     _actionLowAudioLatency->setCheckable(true);
 
-    _menu->addAction(_actionNewVersion);
+    Theme::ConfigurePopupSurface(_menuNoise);
+    _noiseActions->setExclusive(true);
+    const std::pair<QAction *, Core::Buds::NoiseMode> noiseActions[] = {
+        {_actionNoiseCancelling, Core::Buds::NoiseMode::NoiseCancelling},
+        {_actionNoiseOff, Core::Buds::NoiseMode::Off},
+        {_actionTransparency, Core::Buds::NoiseMode::Transparency},
+    };
+    _actionNoiseHint->setEnabled(false);
+    _menuNoise->addAction(_actionNoiseHint);
+    _noiseHintSeparator = _menuNoise->addSeparator();
+    for (const auto &[action, mode] : noiseActions) {
+        action->setCheckable(true);
+        _noiseActions->addAction(action);
+        _menuNoise->addAction(action);
+        connect(action, &QAction::triggered, this, [this, mode] { emit NoiseModeRequested(mode); });
+    }
+    _menuNoise->menuAction()->setVisible(false);
+
+    Theme::ConfigurePopupSurface(_menuDevices);
+    connect(_actionAddDevice, &QAction::triggered, this, [this] { _binder->AddDevice(); });
+    RebuildDeviceMenu();
+
+    _menu->addMenu(_menuDevices);
+    _menu->addMenu(_menuNoise);
     _menu->addSeparator();
     _menu->addAction(_actionLowAudioLatency);
     _menu->addAction(_actionSettings);
@@ -67,17 +88,30 @@ TrayIcon::TrayIcon(
     _tray->show();
 }
 
-void TrayIcon::UpdateState(const Core::AirPods::State &state)
+void TrayIcon::UpdateState(const Core::Buds::State &state)
 {
     _status = Status::Updating;
-    _airPodsState = state;
+    _budsState = state;
     Repaint();
+
+    const auto alerts = _lowBattery.Update(state);
+    if (alerts.empty() || !Core::Settings::GetCurrent().low_battery_alert) {
+        return;
+    }
+    QStringList lines;
+    for (const auto &alert : alerts) {
+        const auto part = alert.part == BatteryBadge::Left    ? tr("Left earbud")
+                          : alert.part == BatteryBadge::Right ? tr("Right earbud")
+                                                              : tr("Charging case");
+        lines.append(tr("%1: %2% left").arg(part).arg(alert.value));
+    }
+    ShowMessage(tr("Low battery"), lines.join(QChar{'\n'}), QSystemTrayIcon::Warning);
 }
 
 void TrayIcon::Unavailable()
 {
     _status = Status::Unavailable;
-    _airPodsState.reset();
+    _budsState.reset();
     Repaint();
 }
 
@@ -90,21 +124,14 @@ void TrayIcon::Disconnect()
     }
 
     _status = Status::Disconnected;
-    _airPodsState.reset();
+    _budsState.reset();
     Repaint();
 }
 
 void TrayIcon::Unbind()
 {
     _status = Status::Unbind;
-    _airPodsState.reset();
-    Repaint();
-}
-
-void TrayIcon::VersionUpdateAvailable(const Core::Update::ReleaseInfo &releaseInfo)
-{
-    _updateReleaseInfo = releaseInfo;
-    _actionNewVersion->setVisible(true);
+    _budsState.reset();
     Repaint();
 }
 
@@ -118,10 +145,76 @@ void TrayIcon::ShowContextMenu(const QPoint &position)
     _menu->popup(position);
 }
 
+void TrayIcon::UpdateDevices(const QList<Core::Buds::DeviceSummary> &devices)
+{
+    _devices = devices;
+    RebuildDeviceMenu();
+    _settingsWindow.UpdateDevices(devices);
+}
+
+void TrayIcon::RebuildDeviceMenu()
+{
+    _menuDevices->clear();
+    for (const auto &device : _devices) {
+        const auto name = device.name.isEmpty() ? tr("Unknown earbuds") : device.name;
+        auto *action =
+            _menuDevices->addAction(device.connected ? name : tr("%1 (not connected)").arg(name));
+        action->setCheckable(true);
+        action->setChecked(device.active);
+        action->setEnabled(device.connected);
+        connect(action, &QAction::triggered, this, [this, address = device.address] {
+            emit SwitchDeviceRequested(address);
+        });
+    }
+    if (!_devices.isEmpty()) {
+        _menuDevices->addSeparator();
+    }
+    _menuDevices->addAction(_actionAddDevice);
+}
+
+void TrayIcon::RetranslateMenu()
+{
+    _menuDevices->setTitle(tr("Earbuds"));
+    _actionAddDevice->setText(tr("Add earbuds..."));
+    RebuildDeviceMenu();
+    _menuNoise->setTitle(tr("Noise control"));
+    _actionNoiseHint->setText(tr("Wear an earbud to switch noise control"));
+    _actionNoiseCancelling->setText(tr("Noise cancelling"));
+    _actionNoiseOff->setText(tr("Off"));
+    _actionTransparency->setText(tr("Transparency"));
+    _actionLowAudioLatency->setText(tr("Low audio latency (may cause hiss)"));
+    _actionSettings->setText(tr("Settings"));
+    _actionAbout->setText(tr("About"));
+    _actionQuit->setText(tr("Quit"));
+}
+
 void TrayIcon::Repaint()
 {
     QString toolTipContent;
-    Core::AirPods::Battery minBattery;
+    Core::Buds::Battery minBattery;
+
+    const auto noiseMode = _status == Status::Updating && _budsState.has_value()
+                               ? _budsState->noiseMode
+                               : std::nullopt;
+    _menuNoise->menuAction()->setVisible(noiseMode.has_value());
+    // The earbuds ignore noise control while none of them is worn.
+    const bool canControlNoise = noiseMode.has_value() && Core::Buds::CanControlNoise(*_budsState);
+    _actionNoiseHint->setVisible(noiseMode.has_value() && !canControlNoise);
+    _noiseHintSeparator->setVisible(_actionNoiseHint->isVisible());
+    _noiseActions->setEnabled(canControlNoise);
+    if (noiseMode.has_value()) {
+        switch (*noiseMode) {
+        case Core::Buds::NoiseMode::NoiseCancelling:
+            _actionNoiseCancelling->setChecked(true);
+            break;
+        case Core::Buds::NoiseMode::Off:
+            _actionNoiseOff->setChecked(true);
+            break;
+        case Core::Buds::NoiseMode::Transparency:
+            _actionTransparency->setChecked(true);
+            break;
+        }
+    }
 
     switch (_status) {
     case Status::Unavailable:
@@ -130,10 +223,10 @@ void TrayIcon::Repaint()
         toolTipContent = DisplayableStatus(_status);
         break;
     case Status::Updating: {
-        if (!_airPodsState.has_value()) {
+        if (!_budsState.has_value()) {
             break;
         }
-        const auto &state = _airPodsState.value();
+        const auto &state = _budsState.value();
 
         toolTipContent += state.displayName;
 
@@ -142,17 +235,6 @@ void TrayIcon::Repaint()
 
         const auto textCharging = QString{" (%1)"}.arg(strCharging),
                    textPlaceHolder = QString{"\n%1: %2%%3"};
-
-        if (Core::AirPods::HasSingleBattery(state.model)) {
-            if (state.pods.left.battery.Available()) {
-                const auto batteryValue = state.pods.left.battery.Value();
-                toolTipContent += textPlaceHolder.arg(tr("Battery"))
-                                      .arg(batteryValue)
-                                      .arg(state.pods.left.isCharging ? textCharging : QString{});
-                minBattery = batteryValue;
-            }
-            break;
-        }
 
         // clang-format off
         if (state.pods.left.battery.Available()) {
@@ -193,11 +275,7 @@ void TrayIcon::Repaint()
         APD_ASSERT(false);
     }
 
-    if (_updateReleaseInfo.has_value()) {
-        toolTipContent += '\n' + _actionNewVersion->text();
-    }
-
-    const auto toolTip = "AirPodsDesktop\n" + toolTipContent.trimmed();
+    const auto toolTip = QString{Config::ProgramName} + '\n' + toolTipContent.trimmed();
     _tray->setToolTip(toolTip);
     emit ToolTipChanged(toolTip);
 
@@ -229,28 +307,24 @@ void TrayIcon::Repaint()
         iconText.reset();
     } while (false);
 
-    static const QColor kNewVersionAvailableDot = Qt::yellow;
     const IconRenderState nextIconRenderState{
         .text = iconText,
-        .showUpdateDot = _updateReleaseInfo.has_value(),
+        .low = minBattery.Available() && minBattery.IsLowBattery(),
     };
 
     if (_lastIconRenderState == nextIconRenderState) {
         return;
     }
 
-    auto optIcon = GenerateIcon(
-        64, nextIconRenderState.text,
-        nextIconRenderState.showUpdateDot ? std::optional<QColor>{kNewVersionAvailableDot}
-                                          : std::nullopt);
+    auto optIcon = GenerateIcon(64, nextIconRenderState.text, nextIconRenderState.low);
     if (optIcon.has_value()) {
         _tray->setIcon(QIcon{QPixmap::fromImage(optIcon.value())});
         _lastIconRenderState = nextIconRenderState;
     }
 }
 
-std::optional<QImage> TrayIcon::GenerateIcon(
-    int size, const std::optional<QString> &optText, const std::optional<QColor> &dot)
+std::optional<QImage>
+TrayIcon::GenerateIcon(int size, const std::optional<QString> &optText, bool low)
 {
     QImage result{size, size, QImage::Format_ARGB32};
     QPainter painter{&result};
@@ -324,43 +398,21 @@ std::optional<QImage> TrayIcon::GenerateIcon(
             textRect.left() - kMargin.width(), textRect.top() - kMargin.height(),
             textRect.width() + kMargin.width() * 2, textRect.height() + kMargin.height() * 2};
 
-        painter.setPen(Qt::white);
-        painter.setBrush(QColor{255, 36, 66});
-        painter.setFont(font);
+        // Red only when it is worth attention; a battery shown "always" sits on a quiet badge.
+        const auto &colors = Theme::Manager::Instance().Colors();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(low ? colors.batteryAlarm : QColor{"#3A3A3C"});
+        const qreal radius = bgRect.height() * 0.3;
+        painter.drawRoundedRect(bgRect, radius, radius);
 
-        painter.drawRoundedRect(bgRect, 10, 10);
+        painter.setPen(Qt::white);
+        painter.setFont(font);
         painter.drawText(textRect, text);
 
     } while (false);
     painter.restore();
 
-    painter.save();
-    do {
-        if (!dot.has_value()) {
-            break;
-        }
-
-        const double dotDiameter = size * 0.4;
-
-        painter.setBrush(dot.value());
-        painter.drawEllipse(QRectF{size - dotDiameter, 0, dotDiameter, dotDiameter});
-    } while (false);
-    painter.restore();
-
     return result;
-}
-
-void TrayIcon::OnNewVersionClicked()
-{
-    APD_ASSERT(_updateReleaseInfo.has_value());
-
-    _actionNewVersion->setVisible(false);
-
-    auto releaseInfo = std::move(_updateReleaseInfo.value());
-    _updateReleaseInfo.reset();
-    Repaint();
-
-    emit UserUpdateRequested(releaseInfo);
 }
 
 void TrayIcon::OnSettingsClicked()
@@ -418,7 +470,7 @@ void TrayIcon::OnQuickConnectOutcome(Core::QuickConnect::Outcome outcome, const 
         break;
     case Core::QuickConnect::Outcome::AlreadyConnected:
     case Core::QuickConnect::Outcome::Connected:
-        _notification->hide();
+        _notification->Dismiss();
         ShowMainWindow();
         return;
     case Core::QuickConnect::Outcome::RequestStarted:

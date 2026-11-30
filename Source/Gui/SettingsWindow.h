@@ -20,17 +20,24 @@
 
 #include <functional>
 
+#include <optional>
+
+#include <QComboBox>
 #include <QLabel>
 #include <QDialog>
 #include <QSlider>
 #include <QCheckBox>
+#include <QPropertyAnimation>
 #include <QTimer>
 
+#include "../Core/Base.h"
 #include "../Core/QuickConnect.h"
 #include "../Core/Settings.h"
+#include "DeviceBinding.h"
 #include "Utils.h"
 
 #include "ui_SettingsWindow.h"
+#include "Widget/SnapshotFade.h"
 
 namespace Gui {
 
@@ -45,6 +52,7 @@ public:
         std::function<int()> getCurrentLocaleIndex, Core::QuickConnect::Controller &quickConnect,
         QWidget *parent = nullptr);
     void SetLowAudioLatencyChecked(bool checked);
+    void UpdateDevices(const QList<Core::Buds::DeviceSummary> &devices);
 
     int GetTabCount() const;
     int GetTabCurrentIndex() const;
@@ -58,6 +66,27 @@ private:
     QString _aboutTextTemplate;
     std::function<int()> _getCurrentLocaleIndex;
     Core::QuickConnect::Controller &_quickConnect;
+    DeviceBinder *_binder = new DeviceBinder{this};
+    QList<Core::Buds::DeviceSummary> _devices;
+    QLabel *_lbDeviceColor{nullptr};
+    QComboBox *_cbDeviceColor{nullptr};
+    // Switching pages: the old page dissolves while the new one rises into place.
+    Widget::SnapshotFade *_pageFade{nullptr};
+    QPropertyAnimation *_pageRise{nullptr};
+    bool _fitScheduled{false};
+    // A theme switch made here dissolves the window's old colours into the new ones.
+    Widget::SnapshotFade *_themeFade{nullptr};
+    QPixmap _themeSnapshot;
+
+    // Refits once the layouts settle, however many changes asked for it.
+    void ScheduleFit();
+
+    void ShowPage(int index);
+    void FitPagesToCurrent();
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+    std::optional<uint64_t> SelectedDeviceAddress() const;
+    static QString DeviceColorName(Core::Buds::DeviceColor color);
 
     void InitCreditsText();
     void RestoreDefaults();
@@ -65,7 +94,6 @@ private:
     void UpdateQuickConnectDevices(const Fields &fields);
     void UpdateDescriptions();
     void UpdateStandardButtonTexts();
-    void UpdateAdvOverride();
 
     void showEvent(QShowEvent *event) override;
 
@@ -85,14 +113,11 @@ private:
     void On_cbTrayQuickConnectDevice_currentIndexChanged(int index);
     void On_cbAutoEarDetection_toggled(bool checked);
     void On_cbLidPopup_toggled(bool checked);
-    void On_hsMaxReceivingRange_valueChanged(int value);
 
     // About
     void On_pbOpenLogsDirectory_clicked();
 
     // Debug
-    void On_cbAdvOverride_toggled(bool checked);
-    void On_teAdvOverride_textChanged();
 
     UTILS_QT_DISABLE_ESC_QUIT(QDialog);
     UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] {
@@ -109,6 +134,8 @@ private:
         // QDialogButtonBox handles LanguageChange after its parent and resets standard-button
         // labels to Qt's platform text. Apply our app translations once propagation ends.
         QTimer::singleShot(0, this, [this] { UpdateStandardButtonTexts(); });
+        // Translated descriptions wrap to other line counts.
+        ScheduleFit();
     });
 };
 } // namespace Gui

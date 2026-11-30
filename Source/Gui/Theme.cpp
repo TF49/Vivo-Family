@@ -18,6 +18,7 @@
 
 #include "Theme.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -249,6 +250,7 @@ Palette BuildPalette(const SystemTheme &system)
         p.popupBorder = QColor{"#C7C7CC"};
 
         p.mainSurface = QColor{"#FFFFFF"};
+        p.mainBorder = QColor{0, 0, 0, 28};
         p.mainText = QColor{"#1B1B1B"};
         p.mainTextSecondary = QColor{"#5E5E5E"};
         p.mainCloseBg = QColor{"#EEEEEF"};
@@ -276,6 +278,7 @@ Palette BuildPalette(const SystemTheme &system)
         p.popupBorder = QColor{"#545458"};
 
         p.mainSurface = QColor{"#1C1C1E"};
+        p.mainBorder = QColor{255, 255, 255, 30};
         p.mainText = QColor{"#F2F2F7"};
         p.mainTextSecondary = QColor{"#A1A1A6"};
         p.mainCloseBg = QColor{"#2C2C2E"};
@@ -573,6 +576,12 @@ QPushButton:default:pressed, QPushButton[cssClass="accent"]:pressed {
 QPushButton:default:disabled, QPushButton[cssClass="accent"]:disabled {
     background: @accentDisabled; border-color: @accentDisabled; color: @textDisabled;
 }
+/* A capsule, matching the rounded popup card and its segmented control. */
+QPushButton[shape="capsule"] {
+    min-height: 40px; max-height: 40px;
+    border-radius: 20px;
+    font-weight: 600;
+}
 
 /* ---------- Check box ---------- */
 QCheckBox { spacing: 8px; }
@@ -706,6 +715,9 @@ QListWidget#navList::item {
     border-radius: 7px;
 }
 QListWidget#navList::item:hover { background: @controlHover; }
+/* The selected item's pill is painted underneath and slides between items. */
+QListWidget#navList::item:selected,
+QListWidget#navList::item:selected:hover { background: transparent; color: @accentText; }
 
 /* ---------- Settings cards ---------- */
 QFrame[cssClass="settingCard"] {
@@ -804,60 +816,11 @@ QMenu::indicator:non-exclusive:checked { image: url(:/Resource/Image/Theme/Check
 
 /* ---------- Dialog button box ---------- */
 QDialogButtonBox { dialogbuttonbox-buttons-have-icons: 0; }
-
-/* ---------- Grouped software update dialog ---------- */
-QDialog#UpdateWindow { background: @windowBackground; }
-QDialog#UpdateWindow QFrame#card {
-    background: @surface; border: 1px solid @cardBorder; border-radius: 10px;
-}
-QDialog#UpdateWindow QFrame[updateRole="divider"] {
-    background: @separator; border: none; min-height: 1px; max-height: 1px;
-}
-QDialog#UpdateWindow QLabel { font-size: 9pt; color: @text; background: transparent; }
-QDialog#UpdateWindow QLabel[updateRole="title"] { font-size: 10pt; font-weight: 600; }
-QDialog#UpdateWindow QLabel[updateRole="sectionTitle"] { font-weight: 600; }
-QDialog#UpdateWindow QLabel[updateRole="secondary"] { color: @textSecondary; }
-QDialog#UpdateWindow QLabel[updateRole="error"] { color: @errorText; }
-QDialog#UpdateWindow QPlainTextEdit {
-    background: @notesBackground; border: 1px solid @notesBorder; border-radius: 6px;
-    padding: 8px; font-size: 9pt; color: @text;
-}
-QDialog#UpdateWindow QPushButton {
-    min-height: 0; padding: 0 16px; border-radius: 6px; font-size: 9pt;
-    border: 1px solid @controlBorder; background: @controlFill; color: @text;
-}
-QDialog#UpdateWindow QPushButton:hover { background: @controlHover; }
-QDialog#UpdateWindow QPushButton:pressed { background: @controlPressed; color: @textSecondary; }
-QDialog#UpdateWindow QPushButton:focus { border: 2px solid @accent; padding: 0 15px; }
-QDialog#UpdateWindow QPushButton[primary="true"] {
-    background: @accent; border-color: @accent; color: @accentText;
-}
-QDialog#UpdateWindow QPushButton[primary="true"]:hover {
-    background: @accentHover; border-color: @accentHover;
-}
-QDialog#UpdateWindow QPushButton[primary="true"]:pressed {
-    background: @accentPressed; border-color: @accentPressed; color: @accentText;
-}
-QDialog#UpdateWindow QPushButton[flat="true"] {
-    border: 1px solid transparent; background: transparent; color: @accent; padding: 0 7px;
-}
-QDialog#UpdateWindow QPushButton[flat="true"]:hover { background: @flatHover; }
-QDialog#UpdateWindow QPushButton[flat="true"]:focus {
-    border: 2px solid @accent; padding: 0 6px;
-}
-QDialog#UpdateWindow QPushButton:disabled {
-    background: @windowBackground; border: 1px solid @controlHover;
-    color: @textDisabled; padding: 0 16px;
-}
 )";
 
     const std::pair<QString, QString> replacements[] = {
         {"@displayFontFamilies", CssFontFamilies(DisplayFontFamilies(ActiveTypographyLocale()))},
         {"@bodyFontFamilies", CssFontFamilies(BodyFontFamilies(ActiveTypographyLocale()))},
-        {"@notesBackground", ColorName(p.dark ? p.surfaceSecondary : p.windowBackground)},
-        {"@notesBorder", ColorName(p.dark ? p.cardBorder : p.surfaceSecondary)},
-        {"@flatHover", ColorName(p.dark ? p.controlFill : p.surfaceSecondary)},
-        {"@errorText", ColorName(p.errorText)},
         {"@windowBackground", ColorName(p.windowBackground)},
         {"@surfaceSecondary", ColorName(p.surfaceSecondary)},
         {"@surface", ColorName(p.surface)},
@@ -925,6 +888,37 @@ void ConfigurePopupSurface(QWidget *popup)
     }
 }
 
+void PaintCardSurface(QPainter &painter, const QRectF &rect, qreal radius, bool outline)
+{
+    const auto &colors = Manager::Instance().Colors();
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(colors.mainSurface);
+    painter.drawRoundedRect(rect, radius, radius);
+    painter.restore();
+
+    if (outline) {
+        PaintCardOutline(painter, rect, radius);
+    }
+}
+
+void PaintCardOutline(QPainter &painter, const QRectF &rect, qreal radius)
+{
+    // Centred on the half pixel inside the edge, so the hairline stays one crisp pixel wide.
+    constexpr qreal kInset = 0.5;
+    const qreal innerRadius = (std::max)(0.0, radius - kInset);
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen{Manager::Instance().Colors().mainBorder, 1.0});
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(
+        rect.adjusted(kInset, kInset, -kInset, -kInset), innerRadius, innerRadius);
+    painter.restore();
+}
+
 void Manager::ApplyToApplication()
 {
     qApp->setPalette(QtPalette());
@@ -983,6 +977,8 @@ void Manager::Refresh(bool force)
 
     LOG(Info, "Theme changed: appsDark: '{}', systemDark: '{}', accent: '{}'", system.appsDark,
         system.systemDark, ColorName(system.accent));
+
+    emit AboutToChange();
 
     _impl->system = system;
     _impl->palette = BuildPalette(ApplyMode(system, _impl->mode));

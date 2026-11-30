@@ -27,11 +27,13 @@
 #include "Error.h"
 #include "Utils.h"
 #include "Gui/Utils.h"
+#include "Gui/AnimationDriver.h"
+#include "Gui/DeviceBinding.h"
 #include "Gui/MainWindow.h"
 #include "Gui/TaskbarStatus.h"
 #include "Gui/TrayIcon.h"
 #include "Gui/Theme.h"
-#include "Core/AirPods.h"
+#include "Core/Buds.h"
 #include "Core/AutoStart.h"
 #include "Core/Bluetooth.h"
 #include "Core/GlobalMedia.h"
@@ -42,7 +44,6 @@
     #include "Core/QuickConnect_win.h"
 #endif
 #include "Core/Settings.h"
-#include "Core/Update.h"
 
 namespace {
 
@@ -97,6 +98,16 @@ void ApdApplication::InitSettings(Core::Settings::LoadResult loadResult)
         FatalError(std::format("Unhandled LoadResult: '{}'", Helper::ToUnderlying(result)), true);
     }
 
+    // Earlier versions bound one pair of earbuds; carry it over into the list.
+    {
+        auto settings = Core::Settings::ModifiableAccess();
+        if (settings->bound_devices.isEmpty() && settings->device_address != 0) {
+            LOG(Info, "Migrate the bound device into the bound device list.");
+            settings->bound_devices = Core::Buds::FormatBoundDevices({settings->device_address});
+            settings->device_address = 0;
+        }
+    }
+
     Core::Settings::Apply();
 }
 
@@ -121,7 +132,7 @@ void ApdApplication::FirstTimeUse()
             nullptr, Config::ProgramName,
             tr("Do you want this program to launch when the system starts?\n"
                "\n"
-               "If you frequently use AirPods with this computer, it is recommended that you click "
+               "If you frequently use your earbuds with this computer, it is recommended that you click "
                "\"Yes\"."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes;
 
@@ -173,13 +184,12 @@ bool ApdApplication::Prepare(int argc, char *argv[])
 
     Logger::CleanUpOldLogFiles();
 
-    if (!Gui::RegisterAnimationResources()) {
-        LOG(Warn, "Animations.rcc could not be loaded. The popup will show no device picture.");
-    }
-
     // Fusion is fully palette-driven, which is what makes light/dark theming and the Fluent
     // stylesheet consistent across every control. It must be set before any widget exists.
     setStyle(QStyleFactory::create("Fusion"));
+
+    // Animations follow the display's refresh rate (up to 120 Hz) instead of Qt's fixed 60 Hz.
+    (new Gui::AnimationDriver{this})->install();
 
     setFont(Gui::Theme::ApplicationFont(QLocale{}));
     setWindowIcon(QIcon{Config::QrcIconSvg});
@@ -217,15 +227,15 @@ bool ApdApplication::Prepare(int argc, char *argv[])
         [this] { return GetCurrentLoadedLocaleIndex(); }, *_quickConnect);
     _taskbarStatus = std::make_unique<Gui::TaskbarStatus>();
     _mainWindow = std::make_unique<Gui::MainWindow>();
-    _mainWindow->StartUpdateChecks();
     _lowAudioLatencyController = std::make_unique<Core::LowAudioLatency::Controller>();
     _autoStartService = Core::AutoStart::CreateAutoStartService();
-    _airPodsManager = std::make_unique<Core::AirPods::Manager>(this);
+    _budsManager = std::make_unique<Core::Buds::Manager>(this);
 
-    qRegisterMetaType<Core::AirPods::State>("Core::AirPods::State");
+    qRegisterMetaType<Core::Buds::State>("Core::Buds::State");
+    qRegisterMetaType<Core::Buds::NoiseMode>("Core::Buds::NoiseMode");
 
     ConnectGuiComponents();
-    ConnectAirPodsManager();
+    ConnectBudsManager();
 
     Core::Settings::SetApplyObserver(this);
 
@@ -238,36 +248,32 @@ bool ApdApplication::Prepare(int argc, char *argv[])
     return true;
 }
 
-void ApdApplication::ConnectAirPodsManager()
+void ApdApplication::ConnectBudsManager()
 {
-    auto *manager = _airPodsManager.get();
+    auto *manager = _budsManager.get();
     auto *mainWindow = _mainWindow.get();
 
     connect(
-        manager, &Core::AirPods::Manager::BoundDeviceUnavailable, this,
-        [] {
-            auto settings = Core::Settings::ModifiableAccess();
-            settings->device_address = 0;
-        },
-        Qt::QueuedConnection);
+        manager, &Core::Buds::Manager::DevicesChanged, _trayIcon.get(),
+        &Gui::TrayIcon::UpdateDevices);
     connect(
-        manager, &Core::AirPods::Manager::StateUpdated, mainWindow, &Gui::MainWindow::UpdateState);
+        _trayIcon.get(), &Gui::TrayIcon::SwitchDeviceRequested, manager,
+        [manager](uint64_t address) { manager->SwitchTo(address); });
     connect(
-        manager, &Core::AirPods::Manager::StateUpdated, _trayIcon.get(),
-        &Gui::TrayIcon::UpdateState);
+        manager, &Core::Buds::Manager::StateUpdated, mainWindow, &Gui::MainWindow::UpdateState);
     connect(
-        manager, &Core::AirPods::Manager::StateUpdated, _taskbarStatus.get(),
+        manager, &Core::Buds::Manager::StateUpdated, _trayIcon.get(), &Gui::TrayIcon::UpdateState);
+    connect(
+        manager, &Core::Buds::Manager::StateUpdated, _taskbarStatus.get(),
         &Gui::TaskbarStatus::UpdateState);
+    connect(manager, &Core::Buds::Manager::Disconnected, mainWindow, &Gui::MainWindow::Disconnect);
     connect(
-        manager, &Core::AirPods::Manager::Disconnected, mainWindow, &Gui::MainWindow::Disconnect);
+        manager, &Core::Buds::Manager::Disconnected, _trayIcon.get(), &Gui::TrayIcon::Disconnect);
     connect(
-        manager, &Core::AirPods::Manager::Disconnected, _trayIcon.get(),
-        &Gui::TrayIcon::Disconnect);
-    connect(
-        manager, &Core::AirPods::Manager::Disconnected, _taskbarStatus.get(),
+        manager, &Core::Buds::Manager::Disconnected, _taskbarStatus.get(),
         &Gui::TaskbarStatus::Disconnect);
     connect(
-        manager, &Core::AirPods::Manager::ScannerAvailabilityChanged, mainWindow,
+        manager, &Core::Buds::Manager::AvailabilityChanged, mainWindow,
         [this, mainWindow](bool available) {
             if (available) {
                 mainWindow->Available();
@@ -281,17 +287,19 @@ void ApdApplication::ConnectAirPodsManager()
             }
         });
     connect(
-        manager, &Core::AirPods::Manager::DeviceConnectionChanged, _lowAudioLatencyController.get(),
+        manager, &Core::Buds::Manager::DeviceConnectionChanged, _lowAudioLatencyController.get(),
         &Core::LowAudioLatency::Controller::SetDeviceConnectedSafely);
-    connect(manager, &Core::AirPods::Manager::LidToggled, mainWindow, [mainWindow](bool opened) {
-        if (opened) {
-            if (Core::Settings::GetCurrent().popup_on_lid_open) {
-                emit mainWindow->ShowWithoutActivatingSafely();
-            }
+    connect(manager, &Core::Buds::Manager::Connected, mainWindow, [mainWindow] {
+        if (Core::Settings::GetCurrent().popup_on_connect) {
+            mainWindow->ShowWithoutActivating();
         }
-        else {
-            emit mainWindow->HideSafely();
-        }
+    });
+
+    connect(mainWindow, &Gui::MainWindow::NoiseModeRequested, manager, [manager](auto mode) {
+        manager->SetNoiseMode(mode);
+    });
+    connect(_trayIcon.get(), &Gui::TrayIcon::NoiseModeRequested, manager, [manager](auto mode) {
+        manager->SetNoiseMode(mode);
     });
 }
 
@@ -300,9 +308,6 @@ void ApdApplication::ConnectGuiComponents()
     connect(
         _trayIcon.get(), &Gui::TrayIcon::ShowMainWindowRequested, _mainWindow.get(),
         &Gui::MainWindow::Show);
-    connect(
-        _trayIcon.get(), &Gui::TrayIcon::UserUpdateRequested, _mainWindow.get(),
-        &Gui::MainWindow::AskUserUpdate);
     connect(
         _trayIcon.get(), &Gui::TrayIcon::ToolTipChanged, _taskbarStatus.get(),
         &Gui::TaskbarStatus::SetToolTip);
@@ -314,14 +319,11 @@ void ApdApplication::ConnectGuiComponents()
         _taskbarStatus.get(), &Gui::TaskbarStatus::ShowTrayMenuRequested, _trayIcon.get(),
         &Gui::TrayIcon::ShowContextMenu);
 
-    connect(
-        _mainWindow.get(), &Gui::MainWindow::SilentUpdateAvailable, _trayIcon.get(),
-        &Gui::TrayIcon::VersionUpdateAvailable);
 }
 
 int ApdApplication::Run()
 {
-    _airPodsManager->StartScanner();
+    _budsManager->Start();
     return exec();
 }
 
@@ -422,37 +424,47 @@ void ApdApplication::OnLowAudioLatencyChanged(bool enable)
 
 void ApdApplication::OnAutomaticEarDetectionChanged(bool enable)
 {
-    _airPodsManager->OnAutomaticEarDetectionChanged(enable);
+    _budsManager->OnAutomaticEarDetectionChanged(enable);
 }
 
-void ApdApplication::OnRssiMinChanged(int16_t rssiMin)
+void ApdApplication::OnBoundDevicesChanged(const QString &boundDevices)
 {
-    _airPodsManager->OnRssiMinChanged(rssiMin);
-}
+    auto addresses = Core::Buds::ParseBoundDevices(boundDevices);
 
-void ApdApplication::OnDeviceAddressChanged(uint64_t address)
-{
-    if (address == 0) {
-        emit _mainWindow->UnbindSafely();
-        _trayIcon->Unbind();
-    }
-    else {
-        emit _mainWindow->BindSafely();
-        _trayIcon->Disconnect();
-        _taskbarStatus->Disconnect();
+    // Only the step between none and some resets the popup: adding a second pair must not blank
+    // out the one in use.
+    const bool hasDevices = !addresses.empty();
+    if (!_hasBoundDevices.has_value() || *_hasBoundDevices != hasDevices) {
+        _hasBoundDevices = hasDevices;
+        if (!hasDevices) {
+            emit _mainWindow->UnbindSafely();
+            _trayIcon->Unbind();
+        }
+        else {
+            emit _mainWindow->BindSafely();
+            _trayIcon->Disconnect();
+            _taskbarStatus->Disconnect();
+        }
     }
 
     // Queued rather than direct: this observer runs from `~ModifiableSafeAccessor`, which still
-    // holds the settings mutex until it finishes. `OnBoundDeviceAddressChanged` joins the device
-    // lookup thread, and `request_stop()` cannot interrupt the WinRT enumeration it is blocked
-    // on, so calling it here would hold the settings mutex for the length of that enumeration
-    // and stall every other thread touching settings.
+    // holds the settings mutex until it finishes. `OnBoundDevicesChanged` joins the device lookup
+    // thread, and `request_stop()` cannot interrupt the WinRT enumeration it is blocked on, so
+    // calling it here would hold the settings mutex for the length of that enumeration and stall
+    // every other thread touching settings.
     QMetaObject::invokeMethod(
-        _airPodsManager.get(),
-        [manager = _airPodsManager.get(), address] {
-            manager->OnBoundDeviceAddressChanged(address);
+        _budsManager.get(),
+        [manager = _budsManager.get(), addresses = std::move(addresses)]() mutable {
+            manager->OnBoundDevicesChanged(std::move(addresses));
         },
         Qt::QueuedConnection);
+}
+
+void ApdApplication::OnDeviceColorsChanged(const QString &deviceColors)
+{
+    Q_UNUSED(deviceColors);
+    // The popup reads the colours itself when it repaints.
+    emit _mainWindow->DeviceColorsChangedSafely();
 }
 
 void ApdApplication::OnTrayIconBatteryChanged(Core::Settings::TrayIconBatteryBehavior behavior)

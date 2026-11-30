@@ -18,14 +18,6 @@ Let&apos;s configure something together.</source>
 بیا چندتا چیز رو با هم تنظیم کنیم.</translation>
     </message>
     <message>
-        <source>Do you want this program to launch when the system starts?
-
-If you frequently use AirPods with this computer, it is recommended that you click &quot;Yes&quot;.</source>
-        <translation>می‌خوای این برنامه با روشن‌شدن سیستم اجرا بشه؟
-
-اگه زیاد با این کامپیوتر از ایرپادت استفاده می‌کنی، بهتره روی «بله» کلیک کنی.</translation>
-    </message>
-    <message>
         <source>Do you want to enable the &quot;low audio latency&quot; feature?
 
 %1</source>
@@ -49,16 +41,99 @@ Enjoy it all.</source>
         <source>Click the icon to view battery information, right-click to customize settings or quit.</source>
         <translation>برای دیدن اطلاعات باتری روی آیکن کلیک کن؛ برای شخصی‌سازی تنظیمات یا خروج هم روش راست‌کلیک کن.</translation>
     </message>
+    <message>
+        <source>Do you want this program to launch when the system starts?
+
+If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::DeviceBinder</name>
+    <message>
+        <source>All paired vivo earbuds are bound already.
+Pair another pair in Windows Bluetooth Settings to add it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No paired vivo earbuds found.
+You need to pair your earbuds in Windows Bluetooth Settings first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Please select your earbuds below.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::MainWindow</name>
     <message>
-        <source>Bind to AirPods</source>
-        <translation>اتصال ایرپاد به برنامه</translation>
+        <source>Bind to vivo earbuds</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Please select your AirPods device below.</source>
-        <translation>لطفاً ایرپادت رو از فهرست زیر انتخاب کن.</translation>
+        <source>Noise cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Both earbuds in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left earbud in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Right earbud in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In the charging case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Out of the case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect your earbuds to this PC to see their status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bind your earbuds to get started</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth is not available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switched to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wear an earbud to switch noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switching to %1...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No response from the earbuds. Wear them and try again.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -88,6 +163,42 @@ Enjoy it all.</source>
         <source>Close</source>
         <translation>بستن</translation>
     </message>
+    <message>
+        <source>Unknown earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Showing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No earbuds bound yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sky blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Gui::TrayIcon</name>
@@ -106,10 +217,6 @@ Enjoy it all.</source>
     <message>
         <source>charging</source>
         <translation>در حال شارژ</translation>
-    </message>
-    <message>
-        <source>New version available!</source>
-        <translation>نسخه جدیدی در دسترس است!</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -140,16 +247,8 @@ Enjoy it all.</source>
         <translation>دستگاه انتخاب‌شده در دسترس نیست. روشنش کن یا نزدیک‌ترش بیار.</translation>
     </message>
     <message>
-        <source>%1 is already connected.</source>
-        <translation>%1 از قبل وصله.</translation>
-    </message>
-    <message>
         <source>Connecting to %1...</source>
         <translation>در حال اتصال به %1...</translation>
-    </message>
-    <message>
-        <source>%1 connected.</source>
-        <translation>%1 متصل شد.</translation>
     </message>
     <message>
         <source>Connection to %1 timed out.</source>
@@ -164,95 +263,71 @@ Enjoy it all.</source>
         <translation>اتصال سریع</translation>
     </message>
     <message>
-        <source>Battery</source>
-        <translation>باتری</translation>
-    </message>
-</context>
-<context>
-    <name>Gui::UpdateWindow</name>
-    <message>
-        <source>Ready to install. You are using %1.</source>
-        <translation>آماده نصبه. الان از نسخه %1 استفاده می‌کنی.</translation>
+        <source>Noise control</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Downloading update</source>
-        <translation>در حال دانلود به‌روزرسانی</translation>
+        <source>Noise cancelling</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Unable to update</source>
-        <translation>به‌روزرسانی انجام نشد</translation>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The automatic update was stopped</source>
-        <translation>به‌روزرسانی خودکار متوقف شد</translation>
+        <source>Transparency</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Release type</source>
-        <translation>نوع نسخه</translation>
+        <source>Wear an earbud to switch noise control</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>New version</source>
-        <translation>نسخه جدید</translation>
+        <source>Left earbud</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Preview release</source>
-        <translation>نسخه پیش‌نمایش</translation>
+        <source>Right earbud</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Stable release</source>
-        <translation>نسخه پایدار</translation>
+        <source>Charging case</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No release notes for this version</source>
-        <translation>برای این نسخه یادداشت انتشاری وجود نداره</translation>
+        <source>%1: %2% left</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The automatic update could not be completed. Please download and install the new version manually, or close this window to continue using AirPodsDesktop.</source>
-        <translation>به‌روزرسانی خودکار کامل نشد. لطفاً نسخه جدید رو دستی دانلود و نصب کن، یا این پنجره رو ببند تا به استفاده از AirPodsDesktop ادامه بدی.</translation>
+        <source>Low battery</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Waiting for download size...</source>
-        <translation>در انتظار مشخص‌شدن حجم دانلود...</translation>
+        <source>Unknown earbuds</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>%1 downloaded</source>
-        <translation>%1 دانلود شد</translation>
+        <source>%1 (not connected)</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Preparing to install...</source>
-        <translation>در حال آماده‌سازی برای نصب...</translation>
+        <source>Earbuds</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Downloading...</source>
-        <translation>در حال دانلود...</translation>
-    </message>
-    <message>
-        <source>%1% - %2 of %3</source>
-        <translation>%1٪ - %2 از %3</translation>
+        <source>Add earbuds...</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
-        <source>AirPodsDesktop information</source>
-        <translation>اطلاعات AirPodsDesktop</translation>
-    </message>
-</context>
-<context>
-    <name>QMessageBox</name>
-    <message>
-        <source>No paired device found.
-You need to pair your AirPods in Windows Bluetooth Settings first.</source>
-        <translation>هیچ دستگاه جفت‌شده‌ای پیدا نشد.
-اول باید ایرپادت رو از تنظیمات بلوتوث ویندوز جفت کنی.</translation>
+        <source>Earbuds information</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>QObject</name>
-    <message>
-        <source>It automatically pauses or resumes media when your AirPods are taken out or put in your ears.</source>
-        <translation>وقتی ایرپادت رو از گوشت درمیاری یا دوباره توی گوشت می‌ذاری، پخش صدا و ویدیو به‌طور خودکار متوقف یا ادامه داده می‌شه.</translation>
-    </message>
     <message>
         <source>Unavailable</source>
         <translation>در دسترس نیست</translation>
@@ -266,10 +341,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>منتظر اتصال ایرپاد</translation>
     </message>
     <message>
-        <source>Keeps the audio device awake while your AirPods are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
-        <translation>تا وقتی ایرپادت وصله، دستگاه صوتی رو بیدار نگه می‌داره تا صداهای کوتاه فوری پخش بشن. این کار ممکنه صدای هیس ایجاد کنه و باتری بیشتری مصرف کنه.</translation>
-    </message>
-    <message>
         <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
         <translation>با یک‌بار کلیک روی آیکن ناحیه اعلان، اگه دستگاه انتخاب‌شده وصل نباشه وصلش می‌کنه و اگه وصل باشه اطلاعات باتری رو نشون می‌ده. بعد از اتصال موفق، اطلاعات باتری خودکار باز می‌شه.</translation>
     </message>
@@ -278,8 +349,20 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>وقتی پخش صدا شروع می‌شه و دستگاه انتخاب‌شده وصل نیست، اون رو وصل می‌کنه. بعد از خطا، دست‌کم ۳۰ ثانیه صبر کن و دوباره پخش رو شروع کن تا دوباره تلاش بشه.</translation>
     </message>
     <message>
-        <source>Shows the battery window when you open the case, without taking focus from the app in use. When off, open it from the tray icon.</source>
-        <translation>وقتی در کیس شارژ رو باز می‌کنی، پنجره باتری رو نشون می‌ده، بدون اینکه برنامه‌ای که داری باهاش کار می‌کنی از حالت فعال خارج بشه. اگه خاموش باشه، از آیکن ناحیه اعلان بازش کن.</translation>
+        <source>Keeps the audio device awake while your earbuds are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>It automatically pauses or resumes media when your earbuds are taken out or put in your ears.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows the battery window when your earbuds connect, without taking focus from the app in use. When off, open it from the tray icon.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows a notification once when an earbud or the case drops to 20% or below.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -292,24 +375,12 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
 <context>
     <name>SettingsWindow</name>
     <message>
-        <source>AirPodsDesktop Settings</source>
-        <translation>تنظیمات AirPodsDesktop</translation>
-    </message>
-    <message>
         <source>General</source>
         <translation>عمومی</translation>
     </message>
     <message>
         <source>Open logs directory</source>
         <translation>باز کردن پوشه لاگ‌ها</translation>
-    </message>
-    <message>
-        <source>Bluetooth maximum receiving range</source>
-        <translation>حداکثر برد دریافت بلوتوث</translation>
-    </message>
-    <message>
-        <source>Unbind AirPods</source>
-        <translation>قطع اتصال ایرپاد از برنامه</translation>
     </message>
     <message>
         <source>Launch when system starts</source>
@@ -368,10 +439,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>درباره</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;repository&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;این پروژه &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;متن‌بازه&lt;/span&gt;&lt;/a&gt; و با مجوز &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt; منتشر شده.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
-    </message>
-    <message>
         <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
         <translation>حق نشر © 2021-2022 SpriteOvO. همه حقوق محفوظ است.</translation>
     </message>
@@ -386,10 +453,6 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
     <message>
         <source>The paired Bluetooth audio device a tray icon click connects.</source>
         <translation>دستگاه صوتی بلوتوثی که با کلیک روی آیکن ناحیه اعلان بهش وصل می‌شی.</translation>
-    </message>
-    <message>
-        <source>Forget the bound AirPods so that another pair can be bound.</source>
-        <translation>ایرپادی که به برنامه وصل شده رو فراموش می‌کنه تا بتونی یه ایرپاد دیگه رو وصل کنی.</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -420,47 +483,40 @@ You need to pair your AirPods in Windows Bluetooth Settings first.</source>
         <translation>اتصال خودکار وقتی پخش صدا شروع می‌شه</translation>
     </message>
     <message>
-        <source>Show battery when the case opens</source>
-        <translation>نمایش باتری با باز شدن کیس شارژ</translation>
-    </message>
-</context>
-<context>
-    <name>UpdateWindow</name>
-    <message>
-        <source>Software Update</source>
-        <translation>به‌روزرسانی نرم‌افزار</translation>
+        <source>VivoPodsDesktop Settings</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Update now</source>
-        <translation>الان به‌روزرسانی کن</translation>
+        <source>Show battery when the earbuds connect</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Download Manually</source>
-        <translation>دانلود به‌صورت دستی</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Based on the open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;AirPodsDesktop&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>What&apos;s new</source>
-        <translation>تغییرات جدید</translation>
+        <source>Earbuds</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>View release</source>
-        <translation>مشاهده صفحه این نسخه</translation>
+        <source>Bound earbuds</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Skip this version</source>
-        <translation>این نسخه رو رد کن</translation>
+        <source>The popup follows the earbuds that connected last. Pick one from the tray menu to switch.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remind me later</source>
-        <translation>بعداً یادآوری کن</translation>
+        <source>Add earbuds...</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>بستن</translation>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>If the download is slow, you can download the update manually. AirPodsDesktop will close when you switch to manual download.</source>
-        <translation>اگه دانلود کنده، می‌تونی به‌روزرسانی رو دستی دانلود کنی. وقتی دانلود دستی رو انتخاب کنی، AirPodsDesktop بسته می‌شه.</translation>
+        <source>Low battery alert</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>

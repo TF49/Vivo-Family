@@ -26,39 +26,28 @@ if (POLICY CMP0177)
     cmake_policy(SET CMP0177 NEW)
 endif()
 
-set(APD_GITHUB_OWNER "SpriteOvO" CACHE STRING "GitHub repository owner used by the updater.")
-set(
-    APD_GITHUB_REPOSITORY
-    "AirPodsDesktop"
-    CACHE STRING
-    "GitHub repository name used by the updater."
-)
-set(
-    APD_RELEASE_TAG_PREFIX
-    "v"
-    CACHE STRING
-    "Prefix the release tags of the configured repository use (\"v\" for v1.2.3, empty for 1.2.3)."
-)
+set(APD_GITHUB_OWNER "TF49" CACHE STRING "GitHub repository owner shown in About.")
+set(APD_GITHUB_REPOSITORY "AirPodsDesktop" CACHE STRING "GitHub repository name shown in About.")
 
 project(
-    AirPodsDesktop
-    VERSION 0.7.0 # Don't forget to bump the version in `vcpkg.json` as well
+    VivoPodsDesktop
+    VERSION 0.8.0 # Don't forget to bump the version in `vcpkg.json` as well
     LANGUAGES C CXX
-    DESCRIPTION "AirPods desktop user experience enhancement program"
+    DESCRIPTION "vivo TWS 5e desktop companion"
     HOMEPAGE_URL "https://github.com/${APD_GITHUB_OWNER}/${APD_GITHUB_REPOSITORY}"
 )
 
 if (NOT WIN32 OR NOT MSVC)
-    message(FATAL_ERROR "AirPodsDesktop requires 64-bit Windows and MSVC 2022.")
+    message(FATAL_ERROR "VivoPodsDesktop requires 64-bit Windows and MSVC 2022.")
 endif()
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "AirPodsDesktop no longer supports Win32. Configure with -A x64.")
+    message(FATAL_ERROR "VivoPodsDesktop no longer supports Win32. Configure with -A x64.")
 endif()
 if (NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
-    message(FATAL_ERROR "AirPodsDesktop supports the x64 ABI only; ARM64 is not supported.")
+    message(FATAL_ERROR "VivoPodsDesktop supports the x64 ABI only; ARM64 is not supported.")
 endif()
 if (MSVC_VERSION LESS 1930)
-    message(FATAL_ERROR "AirPodsDesktop requires Visual Studio 2022 or newer.")
+    message(FATAL_ERROR "VivoPodsDesktop requires Visual Studio 2022 or newer.")
 endif()
 
 include(FetchContent)
@@ -208,41 +197,6 @@ else()
     add_library(cxxopts::cxxopts ALIAS cxxopts)
 endif()
 
-# cpr
-#
-find_package(cpr 1.7.2 CONFIG)
-if (cpr_FOUND)
-    message("Found 'cpr' (${cpr_VERSION}).")
-else()
-    set(CPR_BUILD_TESTS OFF)
-    set(CPR_BUILD_TESTS_SSL OFF)
-    set(CURL_ZLIB OFF CACHE STRING "" FORCE)
-    message("Fetching 'cpr'...")
-    FetchContent_Declare(
-        cpr
-        GIT_REPOSITORY "https://github.com/whoshuu/cpr.git"
-        GIT_TAG "beb9e98806bb84bcc130a2cebfbcbbc6ce62b335" # v1.7.2
-    )
-    FetchContent_MakeAvailable(cpr)
-    message("Fetch 'cpr' done.")
-endif()
-
-# json
-#
-find_package(nlohmann_json CONFIG)
-if (nlohmann_json_FOUND)
-    message("Found 'nlohmann_json' (${nlohmann_json_VERSION}).")
-else()
-    message("Fetching 'nlohmann_json'...")
-    FetchContent_Declare(
-        nlohmann_json
-        GIT_REPOSITORY "https://github.com/nlohmann/json.git"
-        GIT_TAG "db78ac1d7716f56fc9f1b030b715f872f93964e4" # v3.9.1
-    )
-    FetchContent_MakeAvailable(nlohmann_json)
-    message("Fetch 'nlohmann_json' done.")
-endif()
-
 # SingleApplication
 #
 set(QAPPLICATION_CLASS "QApplication" CACHE STRING "Inheritance class for SingleApplication")
@@ -317,17 +271,13 @@ set(
 set(
     APD_DOMAIN_CODE_FILES
 
-    "Source/Core/AirPodsAdvertisement.cpp"
-    "Source/Core/AirPodsStateManager.cpp"
-    "Source/Core/AppleCP.cpp"
+    "Source/Core/VivoProtocol.cpp"
 )
 
 set(
     APD_CORE_CODE_FILES
 
-    "Source/Core/Debug.cpp"
-    "Source/Core/Update.cpp"
-    "Source/Core/AirPods.cpp"
+    "Source/Core/Buds.cpp"
     "Source/Core/QuickConnect.cpp"
     "Source/Core/PlaybackMonitor.cpp"
     "Source/Core/Settings.cpp"
@@ -344,21 +294,24 @@ set(
 set(
     APD_GUI_CODE_FILES
 
-    "Source/Gui/AnimationPlayback.cpp"
-
+    "Source/Gui/AnimationDriver.cpp"
+    "Source/Gui/Motion.cpp"
+    "Source/Gui/DeviceBinding.cpp"
     "Source/Gui/TrayIcon.cpp"
     "Source/Gui/NotificationWindow.cpp"
     "Source/Gui/TaskbarStatus.cpp"
     "Source/Gui/MainWindow.cpp"
     "Source/Gui/SelectWindow.cpp"
-    "Source/Gui/UpdateWindow.cpp"
     "Source/Gui/SettingsWindow.cpp"
     "Source/Gui/Widget/ActivityIndicator.cpp"
     "Source/Gui/Widget/Battery.cpp"
     "Source/Gui/Widget/CloseButton.cpp"
-    "Source/Gui/Widget/DeviceStill.cpp"
-    "Source/Gui/Widget/FadeOverlay.cpp"
-    "Source/Gui/Widget/AnimationView.cpp"
+    "Source/Gui/Widget/DeviceScene.cpp"
+    "Source/Gui/Widget/PopupReveal.cpp"
+    "Source/Gui/Widget/Transition.cpp"
+    "Source/Gui/Widget/SegmentedControl.cpp"
+    "Source/Gui/Widget/SnapshotFade.cpp"
+    "Source/Gui/Widget/ToggleSwitch.cpp"
     "Source/Gui/Theme.cpp"
 )
 
@@ -376,6 +329,7 @@ if (WIN32)
         "Source/Core/GlobalMedia_win.cpp"
         "Source/Core/PlaybackMonitor_win.cpp"
         "Source/Core/QuickConnect_win.cpp"
+        "Source/Core/Rfcomm_win.cpp"
     )
     list(APPEND APD_APP_CODE_FILES
         "Source/Resource/Application.manifest"
@@ -397,17 +351,6 @@ endif()
 # Resource
 
 set(APD_QRC_FILE "Source/Resource/Resource.qrc")
-
-# The device animations (one per model and color) are well over 100 MB. Compiled into an
-# executable they would be linked into every target that shows the popup, so they are built once
-# into a binary resource file beside the executables, which `Gui::RegisterAnimationResources()`
-# loads at startup. Animation.qrc stays the list of what ships. The videos are compressed
-# already, so rcc stores them as they are.
-qt_add_binary_resources(
-    apd_animations "Source/Resource/Animation.qrc"
-    DESTINATION "${APD_BINARY_OUT_DIR}/Animations.rcc"
-    OPTIONS --no-compress
-)
 
 #
 # Translation
@@ -518,14 +461,12 @@ target_link_libraries(
     PUBLIC
     apd_domain
     Qt6::Multimedia
-    cpr::cpr
-    nlohmann_json::nlohmann_json
     magic_enum::magic_enum
     Boost::pfr
 )
 
 if (WIN32)
-    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser)
+    target_link_libraries(apd_core PRIVATE Ole32 Uuid Ksuser Ws2_32)
 endif()
 
 target_link_libraries(
@@ -556,7 +497,7 @@ add_executable(
     ${APD_QRC_FILE}
 )
 
-add_dependencies(${PROJECT_NAME} apd_translations apd_animations)
+add_dependencies(${PROJECT_NAME} apd_translations)
 
 foreach (APD_TARGET ${APD_INTERNAL_TARGETS} ${PROJECT_NAME})
     set(APD_HEADER_DEFINITION_VISIBILITY PRIVATE)
@@ -641,15 +582,15 @@ add_custom_command(
 if (APD_GENERATE_INSTALLER)
     set(CPACK_PACKAGE_VENDOR ${PROJECT_NAME})
     set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/Installer")
-    set(CPACK_PACKAGE_VERSION_MAJOR ${AirPodsDesktop_VERSION_MAJOR})
-    set(CPACK_PACKAGE_VERSION_MINOR ${AirPodsDesktop_VERSION_MINOR})
-    set(CPACK_PACKAGE_VERSION_PATCH ${AirPodsDesktop_VERSION_PATCH})
+    set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
+    set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
+    set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
     set(CPACK_PACKAGE_INSTALL_DIRECTORY ${PROJECT_NAME})
     set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
     set(CPACK_PACKAGE_EXECUTABLES "${PROJECT_NAME}" ${PROJECT_NAME})
 
     set(ICON_FILEPATH "${CMAKE_CURRENT_SOURCE_DIR}/Source/Resource/Image/Icon.ico")
-    set(SHORTCUT_NAME "AirPods Desktop")
+    set(SHORTCUT_NAME "VivoPods Desktop")
 
     if (MSVC)
         set(CPACK_GENERATOR NSIS)

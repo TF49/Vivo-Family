@@ -26,7 +26,7 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Devices.Enumeration.h>
-#include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
+#include <winrt/Windows.Devices.Bluetooth.h>
 #include <winrt/Windows.Networking.h>
 
 #include "Bluetooth_abstract.h"
@@ -38,7 +38,6 @@ using namespace std::chrono_literals;
 
 namespace WinrtFoundation = winrt::Windows::Foundation;
 namespace WinrtBluetooth = winrt::Windows::Devices::Bluetooth;
-namespace WinrtBluetoothAdv = winrt::Windows::Devices::Bluetooth::Advertisement;
 namespace WinrtDevicesEnumeration = winrt::Windows::Devices::Enumeration;
 
 class Device final : public Details::DeviceAbstract<uint64_t>
@@ -107,30 +106,4 @@ std::optional<Device> FindDevice(uint64_t address);
 
 } // namespace DeviceManager
 
-class AdvertisementWatcher final
-    : public Details::AdvertisementWatcherAbstract<AdvertisementWatcher>
-{
-public:
-    using Timestamp = winrt::Windows::Foundation::DateTime;
-
-    explicit AdvertisementWatcher();
-    ~AdvertisementWatcher();
-
-    bool Start() override;
-    bool Stop() override;
-
-private:
-    static constexpr inline auto kRetryInterval = 3s;
-
-    WinrtBluetoothAdv::BluetoothLEAdvertisementWatcher _bleWatcher;
-    std::mutex _mutex;
-
-    std::atomic<bool> _stop{false}, _destroy{false};
-    std::atomic<std::chrono::steady_clock::time_point> _lastStartTime;
-    std::mutex _conVarMutex;
-    std::condition_variable _stopConVar, _destroyConVar;
-
-    void OnReceived(const WinrtBluetoothAdv::BluetoothLEAdvertisementReceivedEventArgs &args);
-    void OnStopped(const WinrtBluetoothAdv::BluetoothLEAdvertisementWatcherStoppedEventArgs &args);
-};
 } // namespace Core::Bluetooth
