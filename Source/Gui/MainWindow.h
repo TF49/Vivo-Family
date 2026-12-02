@@ -32,12 +32,14 @@
 
 #include "Utils.h"
 #include "MainWindowPresentation.h"
+#include "PopupPresentation.h"
 #include "../Core/Buds.h"
 #include "Base.h"
 #include "DeviceBinding.h"
 #include "Widget/Battery.h"
 #include "Widget/CloseButton.h"
 #include "Widget/DeviceScene.h"
+#include "Widget/PhoneRow.h"
 #include "Widget/PopupReveal.h"
 #include "Widget/SnapshotFade.h"
 #include "Widget/Transition.h"
@@ -69,6 +71,8 @@ public:
     void Disconnect();
     void Bind();
     void Unbind();
+    // The bound phone, shown in a row at the bottom of the card.
+    void UpdatePhone(const PhoneView &view);
 
 Q_SIGNALS:
     void UpdateStateSafely(const Core::Buds::State &state);
@@ -86,38 +90,31 @@ Q_SIGNALS:
 private:
     enum class HintTone { Normal, Success, Warning };
 
-    constexpr static QSize _windowSize{320, 372};
-    // How tall the card is for what it shows: everything with noise control; earbuds without a
-    // reported noise mode; the bind button; just the picture while none is connected.
-    constexpr static int _cardFullHeight = 372;
-    constexpr static int _cardBatteriesHeight = 296;
-    constexpr static int _cardButtonHeight = 288;
-    constexpr static int _cardPictureHeight = 228;
-    // Where the bands of content that arrive one by one begin, in the card.
-    constexpr static qreal _revealBands[] = {84, 208, 272};
+    // The window is as tall as the tallest card (`MaxPopupHeight`); the card sits at its bottom,
+    // as tall as the modules it shows (`PopupLayout`).
     constexpr static QSize _screenMargin{24, 24};
-    constexpr static qreal _windowCornerRadius = 32.0;
     constexpr static int _deviceLabelMaximumPointSize = 17;
-    constexpr static int _deviceLabelMinimumPointSize = 12;
-    constexpr static int _titleFirstLineCentreY = 40;
-    constexpr static int _titleMaximumWidth = 200;
-    // Where the gauges' widgets start: the rings themselves begin `kRingHaloRoom` lower.
-    constexpr static int _batteryTop = 212 - Widget::Battery::kRingHaloRoom;
+    constexpr static int _deviceLabelMinimumPointSize = 13;
+    constexpr static int _ringDiameter = 46;
 
     Ui::MainWindow _ui;
 
     std::unique_ptr<Widget::PopupReveal> _reveal = std::make_unique<Widget::PopupReveal>();
     QPixmap _revealSnapshot;
     // Smooth the changes inside the open popup; see `Animating`.
+    Widget::Transition *_phoneBatteryTransition{nullptr};
     Widget::Transition *_leftBatteryTransition{nullptr};
     Widget::Transition *_rightBatteryTransition{nullptr};
     Widget::Transition *_caseBatteryTransition{nullptr};
     Widget::Transition *_statusTransition{nullptr};
     Widget::Transition *_hintTransition{nullptr};
     Widget::Transition *_noiseTransition{nullptr};
+    Widget::Transition *_noiseTitleTransition{nullptr};
     // The card height, eased towards `_cardTarget` while it is on screen.
-    qreal _cardHeight{_cardFullHeight};
-    int _cardTarget{_cardFullHeight};
+    qreal _cardHeight{0};
+    int _cardTarget{0};
+    // Where the modules and their content sit for what is shown now.
+    PopupLayout _layout;
     QVariantAnimation *_cardAnimation{nullptr};
     // The old theme dissolving into the new one.
     Widget::SnapshotFade *_themeFade{nullptr};
@@ -128,9 +125,15 @@ private:
     Widget::CloseButton *_closeButton;
     Widget::DeviceScene *_scene;
     Widget::SegmentedControl *_noiseControl;
+    // The noise module's heading; a hint takes its place while there is one.
+    QLabel *_noiseTitle{nullptr};
+    Widget::Battery *_phoneBattery{nullptr};
     Widget::Battery *_leftBattery{nullptr};
     Widget::Battery *_rightBattery{nullptr};
     Widget::Battery *_caseBattery{nullptr};
+    Widget::PhoneRow *_phoneRow{nullptr};
+    Widget::Transition *_phoneTransition{nullptr};
+    PhoneView _phoneView;
 
     ButtonAction _buttonAction{ButtonAction::NoButton};
     MainWindowViewModel _viewModel;
@@ -146,7 +149,7 @@ private:
     void ChangeButtonAction(ButtonAction action);
     void UpdateStatusLine(const MainWindowPresentation &presentation);
     void UpdateScene(const MainWindowPresentation &presentation);
-    void UpdateBatteries(const MainWindowPresentation &presentation);
+    void UpdateBatteries(const std::vector<DeviceRingPresentation> &rings);
     void UpdateNoiseControl(const MainWindowPresentation &presentation);
     void ShowHint(const QString &text, HintTone tone, std::chrono::milliseconds duration);
     void ShowStandingHint();
@@ -156,6 +159,9 @@ private:
     bool Animating() const;
     void ApplyTheme();
     void FitDeviceLabelFont(const QString &text);
+    // Puts the widgets where `_layout` says.
+    void ApplyLayout();
+    QColor ModuleColor() const;
 
     static QString NoiseModeName(Core::Buds::NoiseMode mode);
 
@@ -167,7 +173,6 @@ private:
     void DoHide();
     void BeginShow();
     void Reveal(bool activate);
-    int CardHeightFor(const MainWindowPresentation &presentation) const;
     void SetCardTarget(int height, bool animate);
     void ApplyCardHeight(qreal height);
     QRect CardRect() const;
@@ -186,6 +191,7 @@ private:
     UTILS_QT_DISABLE_ESC_QUIT(QDialog);
     UTILS_QT_REGISTER_LANGUAGECHANGE(QDialog, [this] {
         _ui.retranslateUi(this);
+        _noiseTitle->setText(tr("Noise control"));
         for (int i = 0; i < _noiseControl->Count(); ++i) {
             _noiseControl->SetSegmentText(i, NoiseModeName(static_cast<Core::Buds::NoiseMode>(i)));
         }

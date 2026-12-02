@@ -77,6 +77,17 @@ public:
     };
     Q_ENUM(Badge)
 
+    // The device drawn inside a ring, as in the iOS Batteries widget. With one, the charging bolt
+    // moves from the ring into the label.
+    enum class Glyph {
+        None,
+        Phone,
+        LeftEarbud,
+        RightEarbud,
+        Case,
+    };
+    Q_ENUM(Glyph)
+
     // Space a ring keeps above itself, so the low-battery halo and swell are never clipped.
     static constexpr int kRingHaloRoom = 5;
 
@@ -84,6 +95,7 @@ public:
 
     Shape getShape() const;
     Badge getBadge() const;
+    Glyph getGlyph() const;
 
     ValueType getMinValue() const;
     ValueType getMaxValue() const;
@@ -130,6 +142,7 @@ public:
 public Q_SLOTS:
     void setShape(Shape shape);
     void setBadge(Badge badge);
+    void setGlyph(Glyph glyph);
     void setRange(ValueType minValue, ValueType maxValue);
 
     void setMinValue(ValueType value);
@@ -179,6 +192,7 @@ private:
 
     Shape _shape{Shape::Bar};
     Badge _badge{Badge::None};
+    Glyph _glyph{Glyph::None};
     bool _isCharging{false};
     bool _isShowText{true};
     qreal _textPadding{10};
@@ -223,6 +237,9 @@ private:
     void drawRingTrack(QPainter &painter, const QRectF &rect, qreal penWidth);
     void drawRingProgress(QPainter &painter, const QRectF &rect, qreal penWidth);
     void drawRingBolt(QPainter &painter, const QRectF &rect);
+    void drawRingGlyph(QPainter &painter, const QRectF &rect);
+    // Room the label keeps for the bolt in front of the percentage while there is a glyph.
+    qreal getRingBoltWidth(const QFontMetricsF &metrics) const;
     void drawRingLabel(QPainter &painter, const QRectF &rect);
     void drawBadge(QPainter &painter, const QRectF &rect);
     void drawChargingGlyph(QPainter &painter, const QRectF &rect, const QColor &color);

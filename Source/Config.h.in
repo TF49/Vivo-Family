@@ -53,6 +53,24 @@ constexpr inline auto Description = CONFIG_DESCRIPTION;
 constexpr inline auto QrcIconSvg = ":/Resource/Image/Icon.svg";
 constexpr inline auto TranslationLocales = "@APD_TRANSLATION_LOCALES@";
 
+// Names shared by the main program and the Bluetooth watcher (`Source/Watcher/`). The watcher is
+// what launches at sign-in; it starts the main program when Bluetooth turns on and asks it to quit
+// when Bluetooth turns off.
+//
+namespace Launch {
+
+constexpr inline auto MainExecutable = L"@PROJECT_NAME@.exe";
+constexpr inline auto WatcherExecutable = L"@PROJECT_NAME@Watcher.exe";
+// Created by `Utils::Process::SingleInstance` in the main program.
+constexpr inline auto MainInstanceMutex = L"Global\\@PROJECT_NAME@_InstanceMutex";
+constexpr inline auto WatcherInstanceMutex = L"Local\\@PROJECT_NAME@Watcher_InstanceMutex";
+// Created by the main program; the watcher signals it to request a normal quit.
+constexpr inline auto QuitRequestEvent = L"Local\\@PROJECT_NAME@_QuitRequest";
+// Created by the watcher; the main program signals it when the user turns the option off.
+constexpr inline auto WatcherStopEvent = L"Local\\@PROJECT_NAME@Watcher_Stop";
+
+} // namespace Launch
+
 namespace Version {
 
 constexpr inline uint32_t Major = @PROJECT_VERSION_MAJOR@;

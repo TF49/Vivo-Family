@@ -18,12 +18,15 @@
 #include "Source/Gui/NotificationWindow.h"
 #include "Source/Gui/SelectWindow.h"
 #include "Source/Gui/SettingsWindow.h"
+#include "Source/Gui/TrayPanel.h"
+#include "Source/Gui/Widget/PanelRow.h"
 #include "Source/Gui/Widget/CloseButton.h"
 #include "Source/Gui/Widget/Battery.h"
 #include "Source/Gui/Widget/ToggleSwitch.h"
 #include "Source/Gui/Motion.h"
 #include "Source/Gui/Theme.h"
 #include "Source/Gui/Widget/DeviceScene.h"
+#include "Source/Gui/Widget/PhoneRow.h"
 #include "Source/Gui/Widget/PopupReveal.h"
 #include "Source/Gui/Widget/SegmentedControl.h"
 
@@ -64,6 +67,40 @@ Core::Buds::State InCase(NoiseMode mode = NoiseMode::Off)
     return MakeState(false, false, true, true, mode);
 }
 
+Gui::PhoneView ConnectedPhone()
+{
+    return {
+        .bound = true,
+        .connected = true,
+        .name = "vivo S19 Pro",
+        .status = Core::Phone::Status{
+            .battery = 76, .charging = true, .signal = 3, .network = "5G", .carrier = "China Telecom"},
+    };
+}
+
+Gui::TrayPanelInput PanelInput()
+{
+    return {
+        .status = Gui::Status::Updating,
+        .budsState = MakeState(true, true, false, false, NoiseMode::NoiseCancelling),
+        .devices =
+            {
+                {.address = 1, .name = "vivo TWS 5e", .connected = true, .active = true},
+                {.address = 2, .name = "vivo TWS 3e"},
+            },
+        .phone = ConnectedPhone(),
+        .phoneAddress = 7,
+        .pairedPhones = {{.address = 7, .name = "vivo S19 Pro"}},
+        .phoneNotifications = true,
+    };
+}
+
+// The row of that name the panel shows now. Rows of an earlier build lose their names.
+Gui::Widget::PanelRow *PanelRowNamed(const Gui::TrayPanel &panel, const QString &name)
+{
+    return panel.findChild<Gui::Widget::PanelRow *>(name);
+}
+
 void ClickSegment(Gui::Widget::SegmentedControl *control, int index)
 {
     const int width = control->width() / control->Count();
@@ -96,7 +133,12 @@ private Q_SLOTS:
     void FitsTheCardToItsContent();
     void DrainsTheSceneWhileDisconnected();
     void FillsTheGaugesAsTheCardOpens();
+    void LaysOutTheOpenPopupAsStatesArrive();
     void PulsesOnceIntoLowBattery();
+    void DrawsTheDeviceInsideTheRing();
+    void DrawsRoundChoices();
+    void PresentsTheTrayPanel();
+    void DrivesTheTrayPanel();
     void PlaysTheConfirmedMode();
     void SlidesTheSwitch();
     void RendersSettingsAndNotificationPreviews();
@@ -231,6 +273,28 @@ void PopupTests::RendersPreviews()
          [](Gui::MainWindow &w) {
              w.UpdateState(MakeState(true, false, false, false, NoiseMode::Off));
          }},
+        {"worn-with-phone",
+         [](Gui::MainWindow &w) {
+             w.UpdateState(Worn(NoiseMode::NoiseCancelling));
+             w.UpdatePhone(ConnectedPhone());
+         }},
+        {"in-case-with-phone",
+         [](Gui::MainWindow &w) {
+             w.UpdateState(InCase(NoiseMode::Off));
+             w.UpdatePhone(ConnectedPhone());
+         }},
+        {"disconnected-with-phone",
+         [](Gui::MainWindow &w) {
+             w.Available();
+             w.Bind();
+             w.UpdatePhone(ConnectedPhone());
+         }},
+        {"phone-away",
+         [](Gui::MainWindow &w) {
+             w.Available();
+             w.Bind();
+             w.UpdatePhone({.bound = true, .name = "vivo S19 Pro"});
+         }},
     };
 
     for (const auto mode : {Gui::Theme::Mode::Dark, Gui::Theme::Mode::Light}) {
@@ -248,6 +312,16 @@ void PopupTests::RendersPreviews()
             const auto path = QString{"%1/%2-%3.png"}.arg(directory, themeName, testCase.name);
             QVERIFY(image.save(path));
         }
+
+        // The tray panel, and with the phone list open.
+        Gui::TrayPanel panel;
+        panel.SetPresentation(Gui::PresentTrayPanel(PanelInput()));
+        panel.ensurePolished();
+        QVERIFY(panel.grab().toImage().save(
+            QString{"%1/%2-tray-panel.png"}.arg(directory, themeName)));
+        PanelRowNamed(panel, "phone")->click();
+        QVERIFY(panel.grab().toImage().save(
+            QString{"%1/%2-tray-panel-phones.png"}.arg(directory, themeName)));
     }
 
     // Each colour, in the light theme, out of and in the case.
@@ -572,9 +646,30 @@ void PopupTests::FitsTheCardToItsContent()
     QVERIFY(picture < bind);
     QVERIFY(bind < batteries);
     QVERIFY(batteries < full);
-    QCOMPARE(full, window.height());
+    // The window leaves room for the phone module as well.
+    QVERIFY(full < window.height());
     // The card sits on the window's bottom edge.
     QCOMPARE(window.CardGeometry().bottom(), window.geometry().bottom());
+
+    // A bound phone adds its module, filling the window at the tallest.
+    auto *row = window.findChild<Gui::Widget::PhoneRow *>();
+    QVERIFY(row != nullptr);
+    QVERIFY(!row->Presentation().visible);
+    window.UpdatePhone({.bound = true, .name = "vivo S19 Pro"});
+    QVERIFY(row->Presentation().visible);
+    QCOMPARE(cardHeight(), window.height());
+    QCOMPARE(row->height(), Gui::PopupMetrics::kPhoneHeight);
+    // Its battery joins the rings, phone first; the card does not grow for it.
+    window.UpdatePhone(ConnectedPhone());
+    QVERIFY(row->Presentation().connected);
+    QCOMPARE(cardHeight(), window.height());
+    auto *phoneRing = window.findChildren<Gui::Widget::Battery *>().front();
+    QCOMPARE(phoneRing->getGlyph(), Gui::Widget::Battery::Glyph::Phone);
+    QVERIFY(!phoneRing->isHidden());
+    QCOMPARE(phoneRing->getValue(), Gui::Widget::Battery::ValueType{76});
+
+    window.UpdatePhone({});
+    QCOMPARE(cardHeight(), full);
 }
 
 void PopupTests::DrainsTheSceneWhileDisconnected()
@@ -595,11 +690,46 @@ void PopupTests::DrainsTheSceneWhileDisconnected()
     QVERIFY(scene->LightLevel() > 0.0);
 }
 
+void PopupTests::LaysOutTheOpenPopupAsStatesArrive()
+{
+    // The way it goes in use: the popup is open, then the earbuds and the phone report in.
+    Gui::MainWindow window;
+    window.Available();
+    window.Bind();
+    window.ShowWithoutActivating();
+    QTRY_VERIFY_WITH_TIMEOUT(window.isVisible(), 2000);
+
+    window.UpdateState(InCase(NoiseMode::Off));
+    QTest::qWait(150);
+    window.UpdatePhone(ConnectedPhone());
+    QTest::qWait(1200);
+
+    const QString directory = QString{APD_BINARY_DIR} + "/Binary/popup-preview";
+    QDir{}.mkpath(directory);
+    QVERIFY(window.grab().toImage().save(directory + "/live-in-case-with-phone.png"));
+
+    // Once the fades are over, no widget paints through its fade effect: the effect paints from
+    // a cache that the card growing (moving the content) leaves where the widget used to be.
+    const QImage live = window.grab().toImage();
+    for (auto *widget : window.findChildren<QWidget *>()) {
+        if (auto *effect = widget->graphicsEffect()) {
+            QVERIFY2(!effect->isEnabled(), qPrintable(widget->objectName()));
+            effect->setEnabled(false);
+        }
+    }
+    QCOMPARE(window.grab().toImage(), live);
+
+    emit window.HideSafely();
+    QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 2000);
+}
+
 void PopupTests::FillsTheGaugesAsTheCardOpens()
 {
     Gui::MainWindow window;
     window.UpdateState(InCase(NoiseMode::Off));
     auto batteries = window.findChildren<Gui::Widget::Battery *>();
+    // The phone's ring stays hidden without a phone.
+    batteries.removeIf([](const auto *battery) { return battery->isHidden(); });
     QCOMPARE(batteries.size(), 3);
 
     window.ShowWithoutActivating();
@@ -677,6 +807,182 @@ void PopupTests::PulsesOnceIntoLowBattery()
     battery->setValue(80);
     QVERIFY(!battery->isSweeping());
     QCOMPARE(battery->displayedValue(), 80.0);
+}
+
+void PopupTests::DrawsTheDeviceInsideTheRing()
+{
+    using Gui::Widget::Battery;
+    const auto make = [](Battery::Glyph glyph) {
+        auto battery = std::make_unique<Battery>();
+        battery->setShape(Battery::Shape::Ring);
+        battery->setBatterySize(46, 46);
+        battery->setValue(80);
+        battery->setGlyph(glyph);
+        return battery;
+    };
+    const auto plain = make(Battery::Glyph::None);
+    const auto phone = make(Battery::Glyph::Phone);
+    QCOMPARE(phone->getGlyph(), Battery::Glyph::Phone);
+
+    // The label keeps room for the bolt, so plugging in never shifts the ring.
+    QVERIFY(phone->width() >= plain->width());
+    const int width = phone->width();
+    phone->setCharging(true);
+    QCOMPARE(phone->width(), width);
+
+    // Something is drawn in the middle of the ring; without a glyph it stays empty.
+    const auto inkInCentre = [](Battery &battery) {
+        const QImage image = battery.grab().toImage();
+        const qreal ratio = image.devicePixelRatio();
+        const QColor background = image.pixelColor(0, 0);
+        const QPoint centre{
+            qRound(battery.width() / 2.0 * ratio), qRound((Battery::kRingHaloRoom + 23) * ratio)};
+        const int reach = qRound(8 * ratio);
+        int ink = 0;
+        for (int dy = -reach; dy <= reach; ++dy) {
+            for (int dx = -reach; dx <= reach; ++dx) {
+                ink += image.pixelColor(centre + QPoint{dx, dy}) != background ? 1 : 0;
+            }
+        }
+        return ink;
+    };
+    QCOMPARE(inkInCentre(*plain), 0);
+    QVERIFY(inkInCentre(*phone) > 10);
+}
+
+void PopupTests::DrawsRoundChoices()
+{
+    using Gui::Widget::SegmentedControl;
+    QWidget host;
+    host.resize(300, 70);
+    auto *control = new SegmentedControl{&host};
+    control->SetStyle(SegmentedControl::Style::Round);
+    control->setGeometry(0, 0, 300, 70);
+    for (int i = 0; i < 3; ++i) {
+        control->AddSegment(SegmentedControl::Icon::Off, QString::number(i));
+    }
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
+    control->SetSelected(1, false);
+
+    // The selection is the round button at the top of its column.
+    const QRectF pill = control->PillRect();
+    QCOMPARE(pill.width(), qreal{SegmentedControl::kRoundSize});
+    QCOMPARE(pill.height(), qreal{SegmentedControl::kRoundSize});
+    QCOMPARE(pill.center().x(), 150.0);
+    QCOMPARE(pill.top(), 0.0);
+
+    QSignalSpy clicked{control, &SegmentedControl::SegmentClicked};
+    ClickSegment(control, 2);
+    QCOMPARE(clicked.size(), 1);
+    QCOMPARE(clicked.front().front().toInt(), 2);
+}
+
+void PopupTests::PresentsTheTrayPanel()
+{
+    auto input = PanelInput();
+    const auto panel = Gui::PresentTrayPanel(input);
+
+    QCOMPARE(panel.earbuds.size(), size_t{2});
+    // The pair in use tells its batteries; the other one whether it is there.
+    QCOMPARE(panel.earbuds[0].detail, QString{"L 100% · R 86%"});
+    QVERIFY(panel.earbuds[0].active);
+    QVERIFY(!panel.earbuds[1].connected);
+    QVERIFY(!panel.earbuds[1].detail.isEmpty());
+    QCOMPARE(panel.noiseMode, std::optional{NoiseMode::NoiseCancelling});
+    QVERIFY(panel.noiseEnabled);
+
+    QVERIFY(panel.phone.visible);
+    QCOMPARE(panel.phoneBattery, std::optional{76});
+    QVERIFY(panel.phoneCharging);
+    QCOMPARE(panel.phoneChoices.size(), size_t{2});
+    QVERIFY(panel.phoneChoices[0].selected);
+    QCOMPARE(panel.phoneChoices[1].address, uint64_t{0});
+    QVERIFY(!panel.phoneChoices[1].selected);
+
+    // In the case, noise control waits for an earbud; without a phone, the row offers one.
+    input.budsState = InCase(NoiseMode::Off);
+    input.phone = {};
+    input.phoneAddress = 0;
+    const auto idle = Gui::PresentTrayPanel(input);
+    QVERIFY(idle.noiseMode.has_value());
+    QVERIFY(!idle.noiseEnabled);
+    QVERIFY(!idle.phone.visible);
+    QVERIFY(!idle.phone.name.isEmpty());
+    QVERIFY(!idle.phoneBattery.has_value());
+    QVERIFY(idle.phoneChoices.back().selected);
+
+    // A bound phone Windows does not list stays in the list, selected.
+    input.phoneAddress = 9;
+    input.phone = {.bound = true, .name = "Old phone"};
+    const auto unlisted = Gui::PresentTrayPanel(input);
+    QCOMPARE(unlisted.phoneChoices.size(), size_t{3});
+    QCOMPARE(unlisted.phoneChoices[1].address, uint64_t{9});
+    QVERIFY(unlisted.phoneChoices[1].selected);
+}
+
+void PopupTests::DrivesTheTrayPanel()
+{
+    qRegisterMetaType<NoiseMode>("Core::Buds::NoiseMode");
+    Gui::TrayPanel panel;
+    panel.SetPresentation(Gui::PresentTrayPanel(PanelInput()));
+    const auto row = [&](const QString &name) { return PanelRowNamed(panel, name); };
+
+    panel.Popup(QPoint{600, 600});
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+
+    // Only earbuds that are connected can be switched to; the pair in use is ticked.
+    QVERIFY(row("earbuds:1")->isEnabled());
+    QVERIFY(row("earbuds:1")->HasCheckMark());
+    QVERIFY(!row("earbuds:2")->isEnabled());
+
+    // Noise control right in the panel.
+    QSignalSpy noise{&panel, &Gui::TrayPanel::NoiseModeRequested};
+    ClickSegment(panel.findChild<Gui::Widget::SegmentedControl *>(), 2);
+    QCOMPARE(noise.size(), 1);
+    QCOMPARE(noise.front().front().value<NoiseMode>(), NoiseMode::Transparency);
+
+    // A switch flips where it is, and the panel stays open.
+    QSignalSpy latency{&panel, &Gui::TrayPanel::LowAudioLatencyToggled};
+    row("lowAudioLatency")->click();
+    QCOMPARE(latency.size(), 1);
+    QVERIFY(latency.front().front().toBool());
+    QVERIFY(panel.isVisible());
+
+    // The phone row opens the list of phones, and asks for it to be looked up again.
+    QSignalSpy refresh{&panel, &Gui::TrayPanel::PhoneChoicesRequested};
+    QVERIFY(row("phoneChoice:7") == nullptr);
+    const int closedHeight = panel.height();
+    const int bottom = panel.geometry().bottom();
+    row("phone")->click();
+    QVERIFY(panel.IsPhoneListExpanded());
+    QCOMPARE(refresh.size(), 1);
+    QVERIFY(row("phoneChoice:7")->HasCheckMark());
+    QVERIFY(panel.height() > closedHeight);
+    // It grows upwards, keeping its bottom edge.
+    QCOMPARE(panel.geometry().bottom(), bottom);
+
+    // Picking one closes the panel, as a menu item does.
+    QSignalSpy chosen{&panel, &Gui::TrayPanel::PhoneChosen};
+    row("phoneChoice:0")->click();
+    QVERIFY(!panel.isVisible());
+    QTRY_COMPARE(chosen.size(), 1);
+    QCOMPARE(chosen.front().front().toULongLong(), 0ull);
+
+    // Opening again starts with the list folded; Esc closes it.
+    panel.Popup(QPoint{600, 600});
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QVERIFY(!panel.IsPhoneListExpanded());
+    QTest::keyClick(&panel, Qt::Key_Escape);
+    QVERIFY(!panel.isVisible());
+
+    panel.Popup(QPoint{600, 600});
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QSignalSpy switched{&panel, &Gui::TrayPanel::SwitchDeviceRequested};
+    row("earbuds:1")->click();
+    QVERIFY(!panel.isVisible());
+    QTRY_COMPARE(switched.size(), 1);
+    QCOMPARE(switched.front().front().toULongLong(), 1ull);
 }
 
 void PopupTests::PlaysTheConfirmedMode()

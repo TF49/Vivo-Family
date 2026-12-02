@@ -23,7 +23,8 @@ clang-format -i Source\Path\File.cpp
 
 Binaries and deployed Qt files land in `Build/Binary/`.
 
-With `APD_BUILD_TESTS=ON`, CTest registers `BudsDomainTests` and `QuickConnectTests`;
+With `APD_BUILD_TESTS=ON`, CTest registers `BudsDomainTests`, `QuickConnectTests`, `PopupTests` and
+`WatcherPolicyTests`;
 `Tests/CMakeLists.txt` is the source of truth. Both use `QCoreApplication` and need no Bluetooth
 radio: the control session is tested against scripted fake earbuds (`FakeChannel`).
 
@@ -59,6 +60,25 @@ apd_support ──▶ apd_domain ──┬──▶ apd_core ──────�
 | `apd_presentation` | `MainWindowPresentation` view model — plain state→struct mapping, no widgets | `apd_domain` only |
 | `apd_gui` | `MainWindow`, `TrayIcon`, `TaskbarStatus`, `SelectWindow`, `SettingsWindow`, `Theme`, `Widget::Battery` | `apd_core` + `apd_presentation`, Qt Widgets/Svg |
 | `VivoPodsDesktop` | `Main.cpp`, `Application.cpp`, resources | `apd_gui` + SingleApplication |
+| `VivoPodsDesktopWatcher` | `Source/Watcher/` — Bluetooth watcher, see below | Win32 + C++/WinRT only, **no Qt** |
+
+## Launch With Bluetooth
+
+The "Launch when Bluetooth turns on" setting (`auto_run`) does not start the main program at
+sign-in. `Core/AutoStart_win.cpp` writes `VivoPodsDesktopWatcher.exe` into the `HKCU\...\Run` value
+named `VivoPodsDesktop` (the name earlier versions used for the main exe, so old entries are
+replaced) and starts it; turning the setting off removes the value and signals the watcher's stop
+event.
+
+The watcher follows `Windows.Devices.Radios`, waits 1.5 s for the state to settle, and feeds it to
+`Watcher::Policy` (`WatcherPolicy.h`, tested by `WatcherPolicyTests`). The two stay in strict sync:
+while Bluetooth is on the watcher checks every 2 s and launches the main program whenever it is not
+running (quit by the user, crashed or ended); when Bluetooth turns off it signals the main program's
+quit-request event (`ApdApplication::ListenForQuitRequest`). A copy that keeps exiting right after
+launch is retried with a growing delay (5 s doubling to 60 s), reset after 30 s of running.
+Mutex and event names are in `Config::Launch` (`Config.h.in`). The watcher logs to
+`%LOCALAPPDATA%\VivoPodsDesktop\VivoPodsDesktopWatcher.log`. The installer kills it before copying
+files, and the uninstaller removes the `Run` value.
 
 ## Runtime Data Flow
 

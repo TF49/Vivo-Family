@@ -56,6 +56,8 @@ public:
     uint16_t GetVendorId() const override;
     uint16_t GetProductId() const override;
     DeviceState GetConnectionState() const override;
+    // Whether the device's Class of Device names it a phone.
+    bool IsPhone() const;
 
 private:
     constexpr static auto kPropertyBluetoothVendorId = L"System.DeviceInterface.Bluetooth.VendorId";

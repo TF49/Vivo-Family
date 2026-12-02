@@ -55,6 +55,7 @@ public:
     virtual void OnAudioAutoConnectEnabledChanged(bool enable) = 0;
     virtual void OnTrayQuickConnectDeviceChanged(const QString &deviceId) = 0;
     virtual void OnTaskbarBatteryChanged(TaskbarStatusBehavior behavior) = 0;
+    virtual void OnPhoneAddressChanged(uint64_t address) = 0;
 };
 
 void SetApplyObserver(ApplyObserver *observer);
@@ -103,7 +104,13 @@ void SetRepository(std::unique_ptr<Repository> repository);
     callback(TaskbarStatusBehavior, battery_on_taskbar, {TaskbarStatusBehavior::Disable},          \
         Impl::OnApply(&OnApply_battery_on_taskbar))                                                \
     callback(bool, popup_on_connect, {true},                                                       \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when your earbuds connect, without taking focus from the app in use. When off, open it from the tray icon.")})
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the battery window when your earbuds connect, without taking focus from the app in use. When off, open it from the tray icon.")}) \
+    callback(uint64_t, phone_address, {0},                                                         \
+        Impl::OnApply(&OnApply_phone_address),                                                     \
+        Impl::Sensitive{})                                                                         \
+    callback(bool, phone_auto_bind, {true})                                                        \
+    callback(bool, phone_notifications, {true},                                                    \
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the notifications of your phone on this computer. Needs the Vivo Family app on the phone.")})
 // clang-format on
 
 struct Fields {
@@ -269,6 +276,7 @@ void OnApply_tray_quick_connect_enabled(const Fields &newFields);
 void OnApply_audio_auto_connect_enabled(const Fields &newFields);
 void OnApply_tray_quick_connect_device_id(const Fields &newFields);
 void OnApply_battery_on_taskbar(const Fields &newFields);
+void OnApply_phone_address(const Fields &newFields);
 
 struct MetaFields {
 #define DECLARE_META_FIELD(type, name, dft, ...)                                                   \

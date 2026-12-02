@@ -252,7 +252,12 @@ void Battery::paintRing(QPainter &painter)
     }
     drawRingTrack(painter, ringRect, penWidth);
     drawRingProgress(painter, ringRect, penWidth);
-    drawRingBolt(painter, ringRect);
+    if (_glyph != Glyph::None) {
+        drawRingGlyph(painter, ringRect);
+    }
+    else {
+        drawRingBolt(painter, ringRect);
+    }
     painter.restore();
 
     if (_isShowText) {
@@ -325,20 +330,105 @@ void Battery::drawRingLabel(QPainter &painter, const QRectF &rect)
         // Counts along with the arc.
         const QString text = QString{"%1%"}.arg(qRound(_displayValue));
         const qreal badgeWidth = getRingBadgeWidth(metrics);
+        // With a glyph in the ring, a charging bolt leads the percentage instead.
+        const bool bolt = _glyph != Glyph::None && _isCharging && _boltScale > 0.0;
+        const qreal boltWidth = bolt ? getRingBoltWidth(metrics) : 0.0;
         const qreal textWidth = metrics.horizontalAdvance(text);
-        const qreal left = rect.center().x() - (badgeWidth + textWidth) / 2.0;
+        const qreal left = rect.center().x() - (badgeWidth + boltWidth + textWidth) / 2.0;
 
         if (badgeWidth > 0.0) {
             const qreal side = metrics.height() * kBadgeShare;
             drawBadge(painter, QRectF{left, rect.center().y() - side / 2.0, side, side});
         }
+        if (bolt) {
+            const qreal height = metrics.height() * 0.62 * _boltScale;
+            const qreal width = height * 0.62;
+            const QPointF centre{
+                left + badgeWidth + metrics.height() * 0.62 * 0.62 / 2.0, rect.center().y()};
+            painter.save();
+            painter.setOpacity(painter.opacity() * _boltBreath);
+            drawChargingGlyph(
+                painter,
+                QRectF{centre.x() - width / 2.0, centre.y() - height / 2.0, width, height},
+                getLevelColor());
+            painter.restore();
+        }
 
         painter.setFont(font);
         painter.drawText(
-            QRectF{left + badgeWidth, rect.top(), textWidth, rect.height()},
+            QRectF{left + badgeWidth + boltWidth, rect.top(), textWidth, rect.height()},
             Qt::AlignLeft | Qt::AlignVCenter, text);
     }
     painter.restore();
+}
+
+void Battery::drawRingGlyph(QPainter &painter, const QRectF &rect)
+{
+    painter.save();
+    {
+        const QColor color = palette().color(QPalette::WindowText);
+        const qreal side = rect.width() * 0.46;
+        const QRectF box{
+            rect.center().x() - side / 2.0, rect.center().y() - side / 2.0, side, side};
+        const qreal stroke = qMax(side * 0.09, 1.4);
+
+        switch (_glyph) {
+        case Glyph::Phone: {
+            // Upright, with the earpiece slot at the top.
+            const QRectF body{box.center().x() - side * 0.29, box.top(), side * 0.58, side};
+            const QRectF inset = body.adjusted(stroke / 2, stroke / 2, -stroke / 2, -stroke / 2);
+            painter.setPen(QPen{color, stroke});
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(inset, inset.width() * 0.26, inset.width() * 0.26);
+            painter.setPen(QPen{color, stroke * 0.8, Qt::SolidLine, Qt::RoundCap});
+            const qreal slotY = body.top() + side * 0.16;
+            painter.drawLine(
+                QPointF{body.center().x() - side * 0.07, slotY},
+                QPointF{body.center().x() + side * 0.07, slotY});
+            break;
+        }
+        case Glyph::LeftEarbud:
+        case Glyph::RightEarbud: {
+            // A bud with its stem hanging down; the right one is the left one mirrored.
+            if (_glyph == Glyph::RightEarbud) {
+                painter.translate(box.center().x() * 2.0, 0.0);
+                painter.scale(-1.0, 1.0);
+            }
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            const qreal head = side * 0.52;
+            const QRectF bud{box.left() + side * 0.14, box.top(), head, head};
+            painter.drawEllipse(bud);
+            const qreal stem = side * 0.2;
+            painter.drawRoundedRect(
+                QRectF{bud.right() - stem, bud.center().y(), stem, box.bottom() - bud.center().y()},
+                stem / 2.0, stem / 2.0);
+            break;
+        }
+        case Glyph::Case: {
+            // The closed case from the front, with the lid seam near the top.
+            const qreal height = side * 0.74;
+            const QRectF body{box.left(), box.center().y() - height / 2.0, side, height};
+            const QRectF inset = body.adjusted(stroke / 2, stroke / 2, -stroke / 2, -stroke / 2);
+            painter.setPen(QPen{color, stroke});
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(inset, height * 0.3, height * 0.3);
+            const qreal seam = body.top() + height * 0.32;
+            painter.drawLine(QPointF{inset.left(), seam}, QPointF{inset.right(), seam});
+            break;
+        }
+        case Glyph::None:
+            break;
+        }
+    }
+    painter.restore();
+}
+
+qreal Battery::getRingBoltWidth(const QFontMetricsF &metrics) const
+{
+    return _glyph == Glyph::None
+               ? 0.0
+               : metrics.height() * 0.62 * 0.62 + metrics.horizontalAdvance(" ");
 }
 
 void Battery::drawBadge(QPainter &painter, const QRectF &rect)
@@ -542,6 +632,20 @@ void Battery::setBadge(Badge badge)
         return;
     }
     _badge = badge;
+    updateFixedSize();
+}
+
+Battery::Glyph Battery::getGlyph() const
+{
+    return _glyph;
+}
+
+void Battery::setGlyph(Glyph glyph)
+{
+    if (_glyph == glyph) {
+        return;
+    }
+    _glyph = glyph;
     updateFixedSize();
 }
 
@@ -816,7 +920,9 @@ void Battery::updateFixedSize()
     if (_shape == Shape::Ring) {
         const qreal diameter = qMin(_batterySize.width(), _batterySize.height());
         const QFontMetricsF metrics{getRingLabelFont()};
-        const qreal labelWidth = getRingBadgeWidth(metrics) + metrics.horizontalAdvance("100%");
+        // The bolt's room is kept while not charging too, so a ring never shifts when plugged in.
+        const qreal labelWidth = getRingBadgeWidth(metrics) + getRingBoltWidth(metrics) +
+                                 metrics.horizontalAdvance("100%");
         setFixedSize(
             qCeil(qMax(diameter, labelWidth)),
             qCeil(

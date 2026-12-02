@@ -38,13 +38,26 @@ class SegmentedControl : public QWidget
 public:
     enum class Icon { NoiseCancelling, Off, Transparency };
 
+    // `Pill`: a track with a pill sliding along it. `Round`: a row of round buttons with their
+    // labels underneath, as in Control Center; the selection flows between them as a drop.
+    enum class Style { Pill, Round };
+
+    // With `Round`, `track` fills the buttons and `hover` is what they turn under the mouse.
     struct Colors {
         QColor track, pill, text, selectedText, hover;
     };
 
     static constexpr int kSlideDuration = 480;
+    // A round button's diameter.
+    static constexpr int kRoundSize = 44;
 
     explicit SegmentedControl(QWidget *parent = nullptr);
+
+    void SetStyle(Style style);
+    Style GetStyle() const
+    {
+        return _style;
+    }
 
     void AddSegment(Icon icon, const QString &text);
     void SetSegmentText(int index, const QString &text);
@@ -98,6 +111,7 @@ private:
         QString text;
     };
 
+    Style _style{Style::Pill};
     std::vector<Segment> _segments;
     std::optional<int> _selected;
     std::optional<int> _hovered;
@@ -124,6 +138,10 @@ private:
     qreal HoverTarget(int index) const;
 
     QRectF SegmentRect(int index) const;
+    // The round button at the top of a segment's column.
+    QRectF CircleRect(const QRectF &segment) const;
+    void PaintRound(QPainter &painter);
+    void PaintShimmer(QPainter &painter, const QRectF &pill, qreal radius) const;
     std::optional<int> SegmentAt(QPointF position) const;
     // `confirm` runs from 0 to 1 while the icon plays its confirmation, and is 0 otherwise.
     void

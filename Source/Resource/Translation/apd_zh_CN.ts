@@ -42,12 +42,12 @@ Enjoy it all.</source>
         <translation>点击图标以查看电池信息，右键以自定义设置或退出。</translation>
     </message>
     <message>
-        <source>Do you want this program to launch when the system starts?
+        <source>Do you want this program to launch automatically when Bluetooth turns on?
 
-If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
-        <translation>是否希望本程序在系统启动时自动运行？
+It stays closed after the system starts, opens once Bluetooth is on and quits when Bluetooth turns off. If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
+        <translation>是否希望本程序在蓝牙开启时自动运行？
 
-如果你经常在这台电脑上使用耳机，建议点击“是”。</translation>
+开机后本程序不会启动，打开蓝牙后才自动运行，关闭蓝牙时自动退出。如果你经常在这台电脑上使用耳机，建议点击“是”。</translation>
     </message>
 </context>
 <context>
@@ -75,17 +75,6 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
     <message>
         <source>Bind</source>
         <translation>绑定</translation>
-    </message>
-</context>
-<context>
-    <name>Gui::SelectWindow</name>
-    <message>
-        <source>OK</source>
-        <translation>确定</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>取消</translation>
     </message>
 </context>
 <context>
@@ -157,6 +146,21 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
     <message>
         <source>No response from the earbuds. Wear them and try again.</source>
         <translation>耳机没有响应，请佩戴后再试</translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation>降噪控制</translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SelectWindow</name>
+    <message>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 <context>
@@ -242,22 +246,6 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>充电中</translation>
     </message>
     <message>
-        <source>Settings</source>
-        <translation>设置</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>关于</translation>
-    </message>
-    <message>
-        <source>Quit</source>
-        <translation>退出</translation>
-    </message>
-    <message>
-        <source>Low audio latency (may cause hiss)</source>
-        <translation>低音频延迟（可能产生嘶嘶声）</translation>
-    </message>
-    <message>
         <source>Quick connection is disabled.</source>
         <translation>快速连接已禁用。</translation>
     </message>
@@ -286,26 +274,6 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>快速连接</translation>
     </message>
     <message>
-        <source>Noise control</source>
-        <translation>降噪控制</translation>
-    </message>
-    <message>
-        <source>Noise cancelling</source>
-        <translation>降噪</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>Transparency</source>
-        <translation>通透</translation>
-    </message>
-    <message>
-        <source>Wear an earbud to switch noise control</source>
-        <translation>佩戴耳机后可切换降噪模式</translation>
-    </message>
-    <message>
         <source>Left earbud</source>
         <translation>左耳</translation>
     </message>
@@ -325,14 +293,9 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <source>Low battery</source>
         <translation>电量不足</translation>
     </message>
-    <message>
-        <source>Unknown earbuds</source>
-        <translation>未知耳机</translation>
-    </message>
-    <message>
-        <source>%1 (not connected)</source>
-        <translation>%1（未连接）</translation>
-    </message>
+</context>
+<context>
+    <name>Gui::TrayPanel</name>
     <message>
         <source>Earbuds</source>
         <translation>耳机</translation>
@@ -341,12 +304,75 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <source>Add earbuds...</source>
         <translation>添加耳机...</translation>
     </message>
+    <message>
+        <source>Noise control</source>
+        <translation>降噪控制</translation>
+    </message>
+    <message>
+        <source>Wear an earbud to switch noise control</source>
+        <translation>佩戴耳机后可切换降噪模式</translation>
+    </message>
+    <message>
+        <source>Noise cancelling</source>
+        <translation>降噪</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation>通透</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>手机</translation>
+    </message>
+    <message>
+        <source>Show phone notifications</source>
+        <translation>显示手机通知</translation>
+    </message>
+    <message>
+        <source>Low audio latency (may cause hiss)</source>
+        <translation>低音频延迟（可能产生嘶嘶声）</translation>
+    </message>
+    <message>
+        <source>Settings...</source>
+        <translation>设置...</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>关于</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>退出</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
         <source>Earbuds information</source>
         <translation>耳机信息</translation>
+    </message>
+</context>
+<context>
+    <name>PhonePresentation</name>
+    <message>
+        <source>Phone</source>
+        <translation>手机</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>未连接</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <source>Charging</source>
+        <translation>充电中</translation>
     </message>
 </context>
 <context>
@@ -387,6 +413,10 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <source>Shows a notification once when an earbud or the case drops to 20% or below.</source>
         <translation>耳机或充电盒电量降到 20% 及以下时提醒一次。</translation>
     </message>
+    <message>
+        <source>Shows the notifications of your phone on this computer. Needs the Vivo Family app on the phone.</source>
+        <translation>在这台电脑上显示手机的通知。需要在手机上安装 Vivo Family 应用。</translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -402,8 +432,8 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>通用</translation>
     </message>
     <message>
-        <source>Launch when system starts</source>
-        <translation>开机时启动</translation>
+        <source>Launch when Bluetooth turns on</source>
+        <translation>蓝牙开启时自动启动</translation>
     </message>
     <message>
         <source>Open logs directory</source>
@@ -540,6 +570,41 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
     <message>
         <source>Low battery alert</source>
         <translation>低电量提醒</translation>
+    </message>
+</context>
+<context>
+    <name>TrayPanelPresentation</name>
+    <message>
+        <source>Unknown earbuds</source>
+        <translation>未知耳机</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>未连接</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <source>No phone in use</source>
+        <translation>未使用手机</translation>
+    </message>
+    <message>
+        <source>Choose a phone</source>
+        <translation>点击选择手机</translation>
+    </message>
+    <message>
+        <source>Unknown phone</source>
+        <translation>未知手机</translation>
+    </message>
+    <message>
+        <source>Bound phone</source>
+        <translation>已绑定的手机</translation>
+    </message>
+    <message>
+        <source>Don&apos;t use a phone</source>
+        <translation>不使用手机</translation>
     </message>
 </context>
 </TS>

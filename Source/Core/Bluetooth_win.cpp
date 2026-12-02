@@ -95,6 +95,20 @@ DeviceState Device::GetConnectionState() const
                : DeviceState::Disconnected;
 }
 
+bool Device::IsPhone() const
+{
+    if (!_device.has_value()) {
+        return false;
+    }
+    try {
+        return _device->ClassOfDevice().MajorClass() == BluetoothMajorClass::Phone;
+    }
+    catch (const OS::Windows::Winrt::Exception &ex) {
+        LOG(Warn, "Reading the class of device failed. {}", Helper::ToString(ex));
+        return false;
+    }
+}
+
 winrt::hstring Device::GetAepId() const
 {
     return GetProperty<winrt::hstring>(kPropertyAepContainerId, {});
@@ -103,6 +117,10 @@ winrt::hstring Device::GetAepId() const
 void Device::RegisterHandlers()
 {
     UnregisterHandlers();
+    // Moved-from, or a device Windows handed out as null.
+    if (!_device.has_value() || *_device == nullptr) {
+        return;
+    }
 
     _tokenConnectionStatusChanged = _device->ConnectionStatusChanged(
         [this](const BluetoothDevice &sender, IInspectable) { OnConnectionStatusChanged(sender); });
@@ -230,6 +248,11 @@ public:
 
                 try {
                     auto device = BluetoothDevice::FromIdAsync(deviceInfo.Id()).get();
+                    // Null rather than an exception when Windows cannot open it right now.
+                    if (device == nullptr) {
+                        LOG(Warn, "BluetoothDevice::FromIdAsync() returned null.");
+                        continue;
+                    }
                     result.emplace_back(std::move(device));
                 }
                 catch (const OS::Windows::Winrt::Exception &ex) {

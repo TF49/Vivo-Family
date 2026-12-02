@@ -273,7 +273,7 @@
                 <item>
                  <widget class="QLabel" name="lbAutoRun">
                   <property name="text">
-                   <string>Launch when system starts</string>
+                   <string>Launch when Bluetooth turns on</string>
                   </property>
                   <property name="cssClass" stdset="0">
                    <string notr="true">cardTitle</string>

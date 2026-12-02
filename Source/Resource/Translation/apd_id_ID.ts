@@ -42,9 +42,9 @@ Selamat menikmati.</translation>
         <translation>Klik ikon untuk melihat informasi baterai, klik kanan untuk mengubah pengaturan atau keluar.</translation>
     </message>
     <message>
-        <source>Do you want this program to launch when the system starts?
+        <source>Do you want this program to launch automatically when Bluetooth turns on?
 
-If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
+It stays closed after the system starts, opens once Bluetooth is on and quits when Bluetooth turns off. If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -62,6 +62,14 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
     </message>
     <message>
         <source>Please select your earbuds below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bind</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -133,6 +141,21 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
     </message>
     <message>
         <source>No response from the earbuds. Wear them and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SelectWindow</name>
+    <message>
+        <source>OK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -219,22 +242,6 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>mengisi daya</translation>
     </message>
     <message>
-        <source>Settings</source>
-        <translation>Pengaturan</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>Tentang</translation>
-    </message>
-    <message>
-        <source>Quit</source>
-        <translation>Keluar</translation>
-    </message>
-    <message>
-        <source>Low audio latency (may cause hiss)</source>
-        <translation>Latensi audio rendah (dapat menimbulkan desis)</translation>
-    </message>
-    <message>
         <source>Quick connection is disabled.</source>
         <translation>Koneksi cepat dinonaktifkan.</translation>
     </message>
@@ -263,26 +270,6 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>Koneksi cepat</translation>
     </message>
     <message>
-        <source>Noise control</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Noise cancelling</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Transparency</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Wear an earbud to switch noise control</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Left earbud</source>
         <translation type="unfinished"></translation>
     </message>
@@ -302,14 +289,9 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <source>Low battery</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>Unknown earbuds</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>%1 (not connected)</source>
-        <translation type="unfinished"></translation>
-    </message>
+</context>
+<context>
+    <name>Gui::TrayPanel</name>
     <message>
         <source>Earbuds</source>
         <translation type="unfinished"></translation>
@@ -318,11 +300,74 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <source>Add earbuds...</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wear an earbud to switch noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show phone notifications</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low audio latency (may cause hiss)</source>
+        <translation type="unfinished">Latensi audio rendah (dapat menimbulkan desis)</translation>
+    </message>
+    <message>
+        <source>Settings...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation type="unfinished">Tentang</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation type="unfinished">Keluar</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
     <message>
         <source>Earbuds information</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PhonePresentation</name>
+    <message>
+        <source>Phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Charging</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -364,6 +409,10 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <source>Shows a notification once when an earbud or the case drops to 20% or below.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Shows the notifications of your phone on this computer. Needs the Vivo Family app on the phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SelectWindow</name>
@@ -387,8 +436,8 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>Buka folder log</translation>
     </message>
     <message>
-        <source>Launch when system starts</source>
-        <translation>Jalankan saat sistem dinyalakan</translation>
+        <source>Launch when Bluetooth turns on</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Language</source>
@@ -516,6 +565,41 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
     </message>
     <message>
         <source>Low battery alert</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>TrayPanelPresentation</name>
+    <message>
+        <source>Unknown earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No phone in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bound phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Don&apos;t use a phone</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

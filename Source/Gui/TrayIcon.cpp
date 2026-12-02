@@ -22,6 +22,7 @@
 
 #include <QFont>
 #include <QApplication>
+#include <QCursor>
 #include <QPainter>
 #include <QSvgRenderer>
 
@@ -32,14 +33,27 @@ TrayIcon::TrayIcon(
     std::function<int()> getCurrentLocaleIndex, Core::QuickConnect::Controller &quickConnect)
     : _quickConnect{quickConnect}, _settingsWindow{std::move(getCurrentLocaleIndex), quickConnect}
 {
-    Theme::ConfigurePopupSurface(_menu);
-
-    connect(_actionLowAudioLatency, &QAction::triggered, this, [](bool enabled) {
+    connect(_panel, &TrayPanel::SwitchDeviceRequested, this, &TrayIcon::SwitchDeviceRequested);
+    connect(_panel, &TrayPanel::AddDeviceRequested, this, [this] { _binder->AddDevice(); });
+    connect(_panel, &TrayPanel::NoiseModeRequested, this, &TrayIcon::NoiseModeRequested);
+    connect(_panel, &TrayPanel::PhoneChosen, this, [](uint64_t address) {
+        auto settings = Core::Settings::ModifiableAccess();
+        settings->phone_address = address;
+        // "Don't use a phone" is picked on purpose: don't bind the only paired phone again on
+        // the next start.
+        settings->phone_auto_bind = address != 0;
+    });
+    connect(_panel, &TrayPanel::PhoneChoicesRequested, this, &TrayIcon::PairedPhonesRefreshRequested);
+    connect(_panel, &TrayPanel::PhoneNotificationsToggled, this, [this](bool enabled) {
+        _phoneNotifications = enabled;
+        Core::Settings::ModifiableAccess()->phone_notifications = enabled;
+    });
+    connect(_panel, &TrayPanel::LowAudioLatencyToggled, this, [](bool enabled) {
         Core::Settings::ModifiableAccess()->low_audio_latency = enabled;
     });
-    connect(_actionSettings, &QAction::triggered, this, &TrayIcon::OnSettingsClicked);
-    connect(_actionAbout, &QAction::triggered, this, &TrayIcon::OnAboutClicked);
-    connect(_actionQuit, &QAction::triggered, this, [] { Utils::Qt::QuitApplicationSafely(); });
+    connect(_panel, &TrayPanel::SettingsRequested, this, &TrayIcon::OnSettingsClicked);
+    connect(_panel, &TrayPanel::AboutRequested, this, &TrayIcon::OnAboutClicked);
+    connect(_panel, &TrayPanel::QuitRequested, this, [] { Utils::Qt::QuitApplicationSafely(); });
     connect(_tray, &QSystemTrayIcon::activated, this, &TrayIcon::OnIconClicked);
     connect(
         &_quickConnect, &Core::QuickConnect::Controller::OutcomeChanged, this,
@@ -50,42 +64,10 @@ TrayIcon::TrayIcon(
     connect(
         this, &TrayIcon::OnLowAudioLatencyChangedSafely, this, &TrayIcon::OnLowAudioLatencyChanged);
 
-    _actionLowAudioLatency->setCheckable(true);
-
-    Theme::ConfigurePopupSurface(_menuNoise);
-    _noiseActions->setExclusive(true);
-    const std::pair<QAction *, Core::Buds::NoiseMode> noiseActions[] = {
-        {_actionNoiseCancelling, Core::Buds::NoiseMode::NoiseCancelling},
-        {_actionNoiseOff, Core::Buds::NoiseMode::Off},
-        {_actionTransparency, Core::Buds::NoiseMode::Transparency},
-    };
-    _actionNoiseHint->setEnabled(false);
-    _menuNoise->addAction(_actionNoiseHint);
-    _noiseHintSeparator = _menuNoise->addSeparator();
-    for (const auto &[action, mode] : noiseActions) {
-        action->setCheckable(true);
-        _noiseActions->addAction(action);
-        _menuNoise->addAction(action);
-        connect(action, &QAction::triggered, this, [this, mode] { emit NoiseModeRequested(mode); });
-    }
-    _menuNoise->menuAction()->setVisible(false);
-
-    Theme::ConfigurePopupSurface(_menuDevices);
-    connect(_actionAddDevice, &QAction::triggered, this, [this] { _binder->AddDevice(); });
-    RebuildDeviceMenu();
-
-    _menu->addMenu(_menuDevices);
-    _menu->addMenu(_menuNoise);
-    _menu->addSeparator();
-    _menu->addAction(_actionLowAudioLatency);
-    _menu->addAction(_actionSettings);
-    _menu->addSeparator();
-    _menu->addAction(_actionAbout);
-    _menu->addAction(_actionQuit);
-
-    _tray->setContextMenu(_menu);
     _tray->setIcon(qApp->windowIcon());
     _tray->show();
+    _phoneNotifications = Core::Settings::GetCurrent().phone_notifications;
+    PublishPanel();
 }
 
 void TrayIcon::UpdateState(const Core::Buds::State &state)
@@ -142,50 +124,17 @@ void TrayIcon::ShowMainWindow()
 
 void TrayIcon::ShowContextMenu(const QPoint &position)
 {
-    _menu->popup(position);
+    // The settings window may have changed it since.
+    _phoneNotifications = Core::Settings::GetCurrent().phone_notifications;
+    PublishPanel();
+    _panel->Popup(position);
 }
 
 void TrayIcon::UpdateDevices(const QList<Core::Buds::DeviceSummary> &devices)
 {
     _devices = devices;
-    RebuildDeviceMenu();
+    PublishPanel();
     _settingsWindow.UpdateDevices(devices);
-}
-
-void TrayIcon::RebuildDeviceMenu()
-{
-    _menuDevices->clear();
-    for (const auto &device : _devices) {
-        const auto name = device.name.isEmpty() ? tr("Unknown earbuds") : device.name;
-        auto *action =
-            _menuDevices->addAction(device.connected ? name : tr("%1 (not connected)").arg(name));
-        action->setCheckable(true);
-        action->setChecked(device.active);
-        action->setEnabled(device.connected);
-        connect(action, &QAction::triggered, this, [this, address = device.address] {
-            emit SwitchDeviceRequested(address);
-        });
-    }
-    if (!_devices.isEmpty()) {
-        _menuDevices->addSeparator();
-    }
-    _menuDevices->addAction(_actionAddDevice);
-}
-
-void TrayIcon::RetranslateMenu()
-{
-    _menuDevices->setTitle(tr("Earbuds"));
-    _actionAddDevice->setText(tr("Add earbuds..."));
-    RebuildDeviceMenu();
-    _menuNoise->setTitle(tr("Noise control"));
-    _actionNoiseHint->setText(tr("Wear an earbud to switch noise control"));
-    _actionNoiseCancelling->setText(tr("Noise cancelling"));
-    _actionNoiseOff->setText(tr("Off"));
-    _actionTransparency->setText(tr("Transparency"));
-    _actionLowAudioLatency->setText(tr("Low audio latency (may cause hiss)"));
-    _actionSettings->setText(tr("Settings"));
-    _actionAbout->setText(tr("About"));
-    _actionQuit->setText(tr("Quit"));
 }
 
 void TrayIcon::Repaint()
@@ -193,28 +142,7 @@ void TrayIcon::Repaint()
     QString toolTipContent;
     Core::Buds::Battery minBattery;
 
-    const auto noiseMode = _status == Status::Updating && _budsState.has_value()
-                               ? _budsState->noiseMode
-                               : std::nullopt;
-    _menuNoise->menuAction()->setVisible(noiseMode.has_value());
-    // The earbuds ignore noise control while none of them is worn.
-    const bool canControlNoise = noiseMode.has_value() && Core::Buds::CanControlNoise(*_budsState);
-    _actionNoiseHint->setVisible(noiseMode.has_value() && !canControlNoise);
-    _noiseHintSeparator->setVisible(_actionNoiseHint->isVisible());
-    _noiseActions->setEnabled(canControlNoise);
-    if (noiseMode.has_value()) {
-        switch (*noiseMode) {
-        case Core::Buds::NoiseMode::NoiseCancelling:
-            _actionNoiseCancelling->setChecked(true);
-            break;
-        case Core::Buds::NoiseMode::Off:
-            _actionNoiseOff->setChecked(true);
-            break;
-        case Core::Buds::NoiseMode::Transparency:
-            _actionTransparency->setChecked(true);
-            break;
-        }
-    }
+    PublishPanel();
 
     switch (_status) {
     case Status::Unavailable:
@@ -273,6 +201,11 @@ void TrayIcon::Repaint()
     }
     default:
         APD_ASSERT(false);
+    }
+
+    const auto phoneLine = PhoneStatusLine(_phone);
+    if (!phoneLine.isEmpty()) {
+        toolTipContent = toolTipContent.trimmed() + '\n' + phoneLine;
     }
 
     const auto toolTip = QString{Config::ProgramName} + '\n' + toolTipContent.trimmed();
@@ -436,6 +369,10 @@ void TrayIcon::OnAboutClicked()
 
 void TrayIcon::OnIconClicked(QSystemTrayIcon::ActivationReason reason)
 {
+    if (reason == QSystemTrayIcon::Context) {
+        ShowContextMenu(QCursor::pos());
+        return;
+    }
     ExecuteTrayActivation(GetTrayActivationAction(reason, _quickConnect.IsEnabled()));
 }
 
@@ -509,8 +446,124 @@ void TrayIcon::OnTrayIconBatteryChanged(Core::Settings::TrayIconBatteryBehavior 
 
 void TrayIcon::OnLowAudioLatencyChanged(bool enabled)
 {
-    _actionLowAudioLatency->setChecked(enabled);
+    _lowAudioLatency = enabled;
+    PublishPanel();
     _settingsWindow.SetLowAudioLatencyChecked(enabled);
+}
+
+//
+// Phone
+//
+
+void TrayIcon::SetPhoneBound(uint64_t address)
+{
+    _phoneAddress = address;
+    _phone = PhoneView{.bound = address != 0, .name = BoundPhoneName()};
+    Repaint();
+    emit PhoneViewChanged(_phone);
+}
+
+void TrayIcon::SetPhoneConnected(const QString &name)
+{
+    _phone.connected = true;
+    _phone.name = name.isEmpty() ? BoundPhoneName() : name;
+    _phone.status.reset();
+    Repaint();
+    emit PhoneViewChanged(_phone);
+}
+
+void TrayIcon::SetPhoneDisconnected()
+{
+    _phone.connected = false;
+    _phone.status.reset();
+    Repaint();
+    emit PhoneViewChanged(_phone);
+}
+
+void TrayIcon::UpdatePhoneStatus(const Core::Phone::Status &status)
+{
+    if (!_phone.connected) {
+        return;
+    }
+    _phone.status = status;
+    Repaint();
+    emit PhoneViewChanged(_phone);
+}
+
+void TrayIcon::UpdatePairedPhones(const QList<Core::Phone::DeviceSummary> &phones)
+{
+    _pairedPhones = phones;
+    if (_phone.bound && !_phone.connected) {
+        _phone.name = BoundPhoneName();
+        Repaint();
+        emit PhoneViewChanged(_phone);
+    }
+    PublishPanel();
+}
+
+QString TrayIcon::BoundPhoneName() const
+{
+    for (const auto &phone : _pairedPhones) {
+        if (phone.address == _phoneAddress) {
+            return phone.name;
+        }
+    }
+    return {};
+}
+
+void TrayIcon::PublishPanel()
+{
+    TrayPanelInput input{
+        .status = _status,
+        .budsState = _budsState,
+        .devices = _devices,
+        .phone = _phone,
+        .phoneAddress = _phoneAddress,
+        .phoneNotifications = _phoneNotifications,
+        .lowAudioLatency = _lowAudioLatency,
+    };
+    for (const auto &phone : _pairedPhones) {
+        input.pairedPhones.append({.address = phone.address, .name = phone.name});
+    }
+    _panel->SetPresentation(PresentTrayPanel(input));
+}
+
+void TrayIcon::ShowPhoneNotification(const Core::Phone::Notification &notification)
+{
+    // The snapshot after connecting is what already sits on the phone, and silent updates of a
+    // notification were announced before.
+    if (notification.snapshot || !notification.alert ||
+        !Core::Settings::GetCurrent().phone_notifications)
+    {
+        return;
+    }
+
+    QIcon icon;
+    if (!notification.iconPng.isEmpty()) {
+        QPixmap pixmap;
+        if (pixmap.loadFromData(notification.iconPng, "PNG")) {
+            icon = QIcon{pixmap};
+        }
+    }
+    if (icon.isNull()) {
+        icon = qApp->windowIcon();
+    }
+
+    // Shell_NotifyIcon keeps 63 characters of the title and 255 of the text, and shows nothing
+    // for an empty text.
+    auto title = Core::Phone::DisplayTitle(notification);
+    auto text = notification.text.trimmed();
+    if (text.isEmpty()) {
+        text = title;
+        title = notification.appName;
+    }
+    if (title.size() > 63) {
+        title = title.left(62) + QChar{0x2026};
+    }
+    if (text.size() > 255) {
+        text = text.left(254) + QChar{0x2026};
+    }
+    _tray->showMessage(title, text, icon, 8000);
 }
 
 } // namespace Gui

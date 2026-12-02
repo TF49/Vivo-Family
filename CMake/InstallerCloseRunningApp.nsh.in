@@ -2,6 +2,12 @@
 ; @PROJECT_NAME@.exe and its DLLs, so the old build would survive an upgrade, and its instance mutex
 ; would make the freshly installed build exit as soon as it starts. Every release since v0.2.0
 ; creates this mutex, so it also finds older and portable copies.
+;
+; Stop the Bluetooth watcher first. It has no window to ask, it would otherwise keep its own
+; executable locked, and it never relaunches the main program because of the kill below.
+nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "@PROJECT_NAME@Watcher.exe"'
+Pop $R2
+
 StrCpy $R1 0
 
 apd_close_check:

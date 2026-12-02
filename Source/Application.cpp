@@ -21,6 +21,10 @@
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QStyleFactory>
+#if defined APD_OS_WIN
+    #include <QWinEventNotifier>
+    #include <Windows.h>
+#endif
 
 #include <Config.h>
 #include "Logger.h"
@@ -34,6 +38,7 @@
 #include "Gui/TrayIcon.h"
 #include "Gui/Theme.h"
 #include "Core/Buds.h"
+#include "Core/Phone.h"
 #include "Core/AutoStart.h"
 #include "Core/Bluetooth.h"
 #include "Core/GlobalMedia.h"
@@ -65,6 +70,12 @@ Gui::Theme::Mode ToThemeMode(Core::Settings::AppearanceMode mode)
 ApdApplication::~ApdApplication()
 {
     Core::Settings::SetApplyObserver(nullptr);
+    _quitRequestNotifier.reset();
+#if defined APD_OS_WIN
+    if (_quitRequestEvent != nullptr) {
+        CloseHandle(_quitRequestEvent);
+    }
+#endif
     if (_translator) {
         removeTranslator(_translator.get());
     }
@@ -130,10 +141,11 @@ void ApdApplication::FirstTimeUse()
     current.auto_run =
         QMessageBox::question(
             nullptr, Config::ProgramName,
-            tr("Do you want this program to launch when the system starts?\n"
+            tr("Do you want this program to launch automatically when Bluetooth turns on?\n"
                "\n"
-               "If you frequently use your earbuds with this computer, it is recommended that you click "
-               "\"Yes\"."),
+               "It stays closed after the system starts, opens once Bluetooth is on and quits when "
+               "Bluetooth turns off. If you frequently use your earbuds with this computer, it is "
+               "recommended that you click \"Yes\"."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes;
 
     // Low audio latency
@@ -230,18 +242,24 @@ bool ApdApplication::Prepare(int argc, char *argv[])
     _lowAudioLatencyController = std::make_unique<Core::LowAudioLatency::Controller>();
     _autoStartService = Core::AutoStart::CreateAutoStartService();
     _budsManager = std::make_unique<Core::Buds::Manager>(this);
+    _phoneManager = std::make_unique<Core::Phone::Manager>(
+        this, &Core::Rfcomm::CreateChannel, Core::Phone::SessionTimings{}, QString{},
+        &Core::Phone::WatchBluetoothLink);
 
     qRegisterMetaType<Core::Buds::State>("Core::Buds::State");
     qRegisterMetaType<Core::Buds::NoiseMode>("Core::Buds::NoiseMode");
 
     ConnectGuiComponents();
     ConnectBudsManager();
+    ConnectPhoneManager();
 
     Core::Settings::SetApplyObserver(this);
 
     _mainWindow->Unavailable();
     _trayIcon->Unavailable();
     _taskbarStatus->Unavailable();
+
+    ListenForQuitRequest();
 
     InitSettings(settingsLoadResult);
 
@@ -303,6 +321,39 @@ void ApdApplication::ConnectBudsManager()
     });
 }
 
+void ApdApplication::ConnectPhoneManager()
+{
+    auto *manager = _phoneManager.get();
+    auto *tray = _trayIcon.get();
+
+    connect(manager, &Core::Phone::Manager::Connected, tray, &Gui::TrayIcon::SetPhoneConnected);
+    connect(
+        manager, &Core::Phone::Manager::Disconnected, tray, &Gui::TrayIcon::SetPhoneDisconnected);
+    connect(
+        manager, &Core::Phone::Manager::StatusUpdated, tray, &Gui::TrayIcon::UpdatePhoneStatus);
+    connect(
+        manager, &Core::Phone::Manager::NotificationPosted, tray,
+        &Gui::TrayIcon::ShowPhoneNotification);
+    // The tray keeps what is known about the phone; the popup shows the same.
+    connect(tray, &Gui::TrayIcon::PhoneViewChanged, _mainWindow.get(), &Gui::MainWindow::UpdatePhone);
+
+    connect(
+        tray, &Gui::TrayIcon::PairedPhonesRefreshRequested, manager,
+        &Core::Phone::Manager::RefreshPairedPhones);
+    connect(
+        manager, &Core::Phone::Manager::PairedPhonesChanged, tray,
+        [tray](const QList<Core::Phone::DeviceSummary> &phones) {
+            tray->UpdatePairedPhones(phones);
+
+            // Bind the phone by itself when there is no doubt which one it is.
+            const auto current = Core::Settings::GetCurrent();
+            if (current.phone_address == 0 && current.phone_auto_bind && phones.size() == 1) {
+                LOG(Info, "Bind the only paired phone.");
+                Core::Settings::ModifiableAccess()->phone_address = phones.front().address;
+            }
+        });
+}
+
 void ApdApplication::ConnectGuiComponents()
 {
     connect(
@@ -321,9 +372,30 @@ void ApdApplication::ConnectGuiComponents()
 
 }
 
+void ApdApplication::ListenForQuitRequest()
+{
+#if defined APD_OS_WIN
+    // Auto-reset, so one request quits once. Reset it in case a request was left behind while
+    // no copy was running to receive it.
+    _quitRequestEvent = CreateEventW(nullptr, FALSE, FALSE, Config::Launch::QuitRequestEvent);
+    if (_quitRequestEvent == nullptr) {
+        LOG(Warn, "Create the quit request event failed. Error: {}", GetLastError());
+        return;
+    }
+    ResetEvent(_quitRequestEvent);
+
+    _quitRequestNotifier = std::make_unique<QWinEventNotifier>(_quitRequestEvent);
+    connect(_quitRequestNotifier.get(), &QWinEventNotifier::activated, this, [] {
+        LOG(Info, "Bluetooth turned off, quitting at the watcher's request.");
+        QuitSafely();
+    });
+#endif
+}
+
 int ApdApplication::Run()
 {
     _budsManager->Start();
+    _phoneManager->RefreshPairedPhones();
     return exec();
 }
 
@@ -491,4 +563,17 @@ void ApdApplication::OnAudioAutoConnectEnabledChanged(bool enable)
 void ApdApplication::OnTaskbarBatteryChanged(Core::Settings::TaskbarStatusBehavior behavior)
 {
     emit _taskbarStatus->OnSettingsChangedSafely(behavior);
+}
+
+void ApdApplication::OnPhoneAddressChanged(uint64_t address)
+{
+    // Queued: this runs under the settings mutex, possibly from inside a tray menu action that
+    // rebuilding the phone menu would delete, and switching phones joins the session thread.
+    QMetaObject::invokeMethod(
+        this,
+        [this, address] {
+            _trayIcon->SetPhoneBound(address);
+            _phoneManager->SetPhone(address);
+        },
+        Qt::QueuedConnection);
 }

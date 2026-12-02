@@ -33,6 +33,10 @@ namespace Core::Buds {
 class Manager;
 }
 
+namespace Core::Phone {
+class Manager;
+}
+
 namespace Core::LowAudioLatency {
 class Controller;
 }
@@ -54,6 +58,8 @@ class MainWindow;
 class TaskbarStatus;
 class TrayIcon;
 } // namespace Gui
+
+class QWinEventNotifier;
 
 class ApdApplication : public SingleApplication, private Core::Settings::ApplyObserver
 {
@@ -96,15 +102,21 @@ private:
     std::unique_ptr<Gui::TaskbarStatus> _taskbarStatus;
     std::unique_ptr<Gui::MainWindow> _mainWindow;
     std::unique_ptr<Core::Buds::Manager> _budsManager;
+    std::unique_ptr<Core::Phone::Manager> _phoneManager;
     std::unique_ptr<Core::LowAudioLatency::Controller> _lowAudioLatencyController;
     std::unique_ptr<Core::AutoStart::Service> _autoStartService;
     std::optional<bool> _hasBoundDevices;
+    // Signalled by the Bluetooth watcher when Bluetooth turns off (Windows `HANDLE`).
+    void *_quitRequestEvent{nullptr};
+    std::unique_ptr<QWinEventNotifier> _quitRequestNotifier;
 
     void InitSettings(Core::Settings::LoadResult loadResult);
     void FirstTimeUse();
 
     void ConnectBudsManager();
+    void ConnectPhoneManager();
     void ConnectGuiComponents();
+    void ListenForQuitRequest();
 
     void SetTranslator(const QLocale &locale);
     void InitTranslator();
@@ -121,6 +133,7 @@ private:
     void OnAudioAutoConnectEnabledChanged(bool enable) override;
     void OnTrayQuickConnectDeviceChanged(const QString &deviceId) override;
     void OnTaskbarBatteryChanged(Core::Settings::TaskbarStatusBehavior behavior) override;
+    void OnPhoneAddressChanged(uint64_t address) override;
 };
 
 #define ApdApp (dynamic_cast<ApdApplication *>(QCoreApplication::instance()))

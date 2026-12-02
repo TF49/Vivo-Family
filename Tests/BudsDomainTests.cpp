@@ -20,6 +20,7 @@
 #include "Source/Core/SettingsRepository.h"
 #include "Source/Core/VivoProtocol.h"
 #include "Source/Gui/MainWindowPresentation.h"
+#include "Source/Gui/PopupPresentation.h"
 #include "Source/Gui/TaskbarGeometry.h"
 #include "Source/Utils.h"
 
@@ -258,6 +259,7 @@ public:
         ++quickConnectDeviceChanges;
     }
     void OnTaskbarBatteryChanged(Core::Settings::TaskbarStatusBehavior) override {}
+    void OnPhoneAddressChanged(uint64_t) override {}
 
     bool autoRun{false};
     int autoRunChanges{0};
@@ -358,6 +360,8 @@ private Q_SLOTS:
     void RejectsNullSettingsRepository();
     void ConvertsTaskbarGeometryAcrossDpiBoundaries();
     void TreatsInaccessibleInstanceMutexAsRunning();
+    void LaysThePopupOutAsModules();
+    void PresentsTheDeviceRingsPhoneFirst();
 
 private:
     static Core::Buds::Details::SessionTimings FastTimings()
@@ -846,10 +850,10 @@ void BudsDomainTests::SessionReportsStateAfterHandshake()
 
     std::vector<Core::Buds::State> states;
     int connected = 0;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&](const auto &state) {
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&](const auto &state) {
         states.push_back(state);
     });
-    connect(&manager, &Core::Buds::Manager::Connected, this, [&] { ++connected; });
+    connect(&manager, &Core::Buds::Manager::Connected, &manager, [&] { ++connected; });
 
     manager.StartSessionForTesting(0xD096EAEBA88E, Model::TWS_5e, "vivo TWS 5e");
 
@@ -882,7 +886,7 @@ void BudsDomainTests::SessionSwitchesNoiseMode()
         nullptr, [earbuds] { return std::make_unique<FakeChannel>(earbuds); }, FastTimings()};
 
     std::optional<Core::Buds::State> last;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&](const auto &state) {
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&](const auto &state) {
         last = state;
     });
 
@@ -913,7 +917,7 @@ void BudsDomainTests::SessionAnswersTimeRequests()
         nullptr, [earbuds] { return std::make_unique<FakeChannel>(earbuds); }, FastTimings()};
 
     int updates = 0;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&] { ++updates; });
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&] { ++updates; });
     manager.StartSessionForTesting(1, Model::TWS_5e, "vivo TWS 5e");
     QTRY_VERIFY(updates > 0);
 
@@ -935,7 +939,7 @@ void BudsDomainTests::SessionPollsBattery()
         nullptr, [earbuds] { return std::make_unique<FakeChannel>(earbuds); }, FastTimings()};
 
     std::optional<Core::Buds::State> last;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&](const auto &state) {
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&](const auto &state) {
         last = state;
     });
     manager.StartSessionForTesting(1, Model::TWS_5e, "vivo TWS 5e");
@@ -958,13 +962,13 @@ void BudsDomainTests::SessionReconnectsAfterLinkDrop()
 
     int updates = 0, disconnects = 0, connected = 0;
     bool updatedAfterDisconnect = false;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&] {
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&] {
         ++updates;
         // Signals from the session thread arrive in order, so this is a reconnection's report.
         updatedAfterDisconnect = updatedAfterDisconnect || disconnects > 0;
     });
-    connect(&manager, &Core::Buds::Manager::Disconnected, this, [&] { ++disconnects; });
-    connect(&manager, &Core::Buds::Manager::Connected, this, [&] { ++connected; });
+    connect(&manager, &Core::Buds::Manager::Disconnected, &manager, [&] { ++disconnects; });
+    connect(&manager, &Core::Buds::Manager::Connected, &manager, [&] { ++connected; });
 
     manager.StartSessionForTesting(1, Model::TWS_5e, "vivo TWS 5e");
     QTRY_VERIFY(updates > 0);
@@ -989,8 +993,8 @@ void BudsDomainTests::SessionRetriesSilentEarbuds()
         nullptr, [earbuds] { return std::make_unique<FakeChannel>(earbuds); }, FastTimings()};
 
     int updates = 0, disconnects = 0;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&] { ++updates; });
-    connect(&manager, &Core::Buds::Manager::Disconnected, this, [&] { ++disconnects; });
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&] { ++updates; });
+    connect(&manager, &Core::Buds::Manager::Disconnected, &manager, [&] { ++disconnects; });
 
     manager.StartSessionForTesting(1, Model::TWS_5e, "vivo TWS 5e");
     // Each attempt times out on the handshake and is retried with a fresh channel.
@@ -1015,7 +1019,7 @@ void BudsDomainTests::SessionShowsAnIncompleteFirstStateAfterATimeout()
     std::vector<Core::Buds::State> states;
     QElapsedTimer clock;
     qint64 firstAt = -1;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&](const auto &state) {
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&](const auto &state) {
         if (states.empty()) {
             firstAt = clock.elapsed();
         }
@@ -1041,7 +1045,7 @@ void BudsDomainTests::SessionUsesTheTws3eNoiseSuffix()
         nullptr, [earbuds] { return std::make_unique<FakeChannel>(earbuds); }, FastTimings()};
 
     std::optional<Core::Buds::State> last;
-    connect(&manager, &Core::Buds::Manager::StateUpdated, this, [&](const auto &state) {
+    connect(&manager, &Core::Buds::Manager::StateUpdated, &manager, [&](const auto &state) {
         last = state;
     });
     manager.StartSessionForTesting(1, Model::TWS_3e, "vivo TWS 3e");
@@ -1230,6 +1234,71 @@ void BudsDomainTests::TreatsInaccessibleInstanceMutexAsRunning()
     QVERIFY(!Utils::Process::SingleInstance(deniedName));
 
     CloseHandle(owner);
+}
+
+void BudsDomainTests::LaysThePopupOutAsModules()
+{
+    using namespace Gui;
+
+    const auto full = LayoutPopup({.batteries = true, .noise = true, .phone = true});
+    const auto modules = full.Modules();
+    QCOMPARE(modules.size(), 4);
+    for (qsizetype i = 0; i < modules.size(); ++i) {
+        // Full width inside the panel's padding, stacked one gap apart.
+        QCOMPARE(modules[i].left(), PopupMetrics::kPadding);
+        QCOMPARE(modules[i].right() + 1, PopupMetrics::kWidth - PopupMetrics::kPadding);
+        if (i > 0) {
+            QCOMPARE(modules[i].top(), modules[i - 1].bottom() + 1 + PopupMetrics::kGap);
+        }
+    }
+    QVERIFY(modules.front().top() > full.status.bottom());
+    QVERIFY(!full.close.intersects(full.title));
+    QCOMPARE(full.cardHeight, modules.back().bottom() + 1 + PopupMetrics::kPadding);
+    QCOMPARE(full.cardHeight, MaxPopupHeight());
+    QVERIFY(full.earbuds.contains(full.scene));
+    QVERIFY(full.noise->contains(full.noiseTitle));
+    QVERIFY(full.noise->contains(full.noiseControl));
+    QVERIFY(!full.noiseTitle.intersects(full.noiseControl));
+
+    // Only the earbuds module is always there.
+    const auto bare = LayoutPopup({});
+    QCOMPARE(bare.Modules().size(), 1);
+    QVERIFY(!bare.batteries && !bare.noise && !bare.phone && !bare.bindButton);
+    QVERIFY(bare.cardHeight < full.cardHeight);
+
+    const auto bind = LayoutPopup({.bindButton = true});
+    QVERIFY(bind.bindButton.has_value());
+    QVERIFY(bind.earbuds.contains(*bind.bindButton));
+    QVERIFY(!bind.bindButton->intersects(bind.scene));
+    QVERIFY(bind.cardHeight > bare.cardHeight);
+}
+
+void BudsDomainTests::PresentsTheDeviceRingsPhoneFirst()
+{
+    using namespace Gui;
+
+    MainWindowPresentation earbuds;
+    earbuds.deviceModel = Core::Buds::Model::TWS_5e;
+    earbuds.leftBattery = {.visible = true, .value = 100, .badge = BatteryBadge::Left};
+    earbuds.rightBattery = {
+        .visible = true, .charging = true, .value = 90, .badge = BatteryBadge::Right};
+    earbuds.caseBattery = {.visible = false, .badge = BatteryBadge::Case};
+
+    const PhoneView phone{
+        .bound = true,
+        .connected = true,
+        .status = Core::Phone::Status{.battery = 76, .charging = true},
+    };
+    const auto rings = PresentDeviceRings(earbuds, phone);
+    QCOMPARE(rings.size(), size_t{3});
+    QVERIFY((rings[0] == DeviceRingPresentation{DeviceGlyph::Phone, 76, true}));
+    QVERIFY((rings[1] == DeviceRingPresentation{DeviceGlyph::LeftEarbud, 100, false}));
+    QVERIFY((rings[2] == DeviceRingPresentation{DeviceGlyph::RightEarbud, 90, true}));
+
+    // A phone away or not yet reporting has no ring; nor have earbuds that are not connected.
+    QCOMPARE(PresentDeviceRings(earbuds, {.bound = true}).size(), size_t{2});
+    QCOMPARE(PresentDeviceRings({}, phone).size(), size_t{1});
+    QVERIFY(PresentDeviceRings({}, {}).empty());
 }
 
 QTEST_GUILESS_MAIN(BudsDomainTests)

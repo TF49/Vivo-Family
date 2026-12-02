@@ -18,8 +18,11 @@
 
 #include "MainWindow.h"
 
+#include <array>
+
 #include <QCloseEvent>
 #include <QCursor>
+#include <QPainterPath>
 #include <QFontMetrics>
 #include <QMessageBox>
 #include <QPainter>
@@ -45,7 +48,10 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
 
     _ui.setupUi(this);
 
-    setFixedSize(_windowSize);
+    setFixedSize(PopupMetrics::kWidth, MaxPopupHeight());
+    _ui.content->resize(size());
+    _cardHeight = _cardTarget = height();
+    _layout = LayoutPopup({});
     setWindowFlags(windowFlags() | Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
 
     // A translucent backing store retains fractional edge alpha. Native window regions and
@@ -62,8 +68,8 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     titleFont.setWeight(QFont::Bold);
     _ui.deviceLabel->setFont(titleFont);
     _ui.deviceLabel->setTextFormat(Qt::PlainText);
-    _ui.deviceLabel->setWordWrap(true);
-    _ui.deviceLabel->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    _ui.deviceLabel->setWordWrap(false);
+    _ui.deviceLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     _ui.deviceLabel->setProperty("fontRole", "display");
 
     for (auto *label : {_ui.statusLabel, _ui.hintLabel}) {
@@ -71,6 +77,7 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
         font.setPointSizeF(label == _ui.statusLabel ? 9.0 : 8.5);
         label->setFont(font);
         label->setTextFormat(Qt::PlainText);
+        label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     }
 
     _scene = new Widget::DeviceScene{_ui.sceneContainer};
@@ -85,7 +92,7 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _themeFade = new Widget::SnapshotFade{this};
 
     _noiseControl = new Widget::SegmentedControl{_ui.noiseContainer};
-    _noiseControl->setGeometry(_ui.noiseContainer->rect());
+    _noiseControl->SetStyle(Widget::SegmentedControl::Style::Round);
     _noiseControl->AddSegment(
         Widget::SegmentedControl::Icon::NoiseCancelling,
         NoiseModeName(Core::Buds::NoiseMode::NoiseCancelling));
@@ -95,17 +102,37 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
         Widget::SegmentedControl::Icon::Transparency,
         NoiseModeName(Core::Buds::NoiseMode::Transparency));
 
+    _noiseTitle = new QLabel{tr("Noise control"), _ui.content};
+    {
+        auto font = _noiseTitle->font();
+        font.setPointSizeF(9.0);
+        font.setWeight(QFont::DemiBold);
+        _noiseTitle->setFont(font);
+        _noiseTitle->setTextFormat(Qt::PlainText);
+        _noiseTitle->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    }
+
+    // The batteries module: the iOS Batteries widget's rings, each with its device inside.
+    _phoneBattery = new Widget::Battery{_ui.content};
     _leftBattery = new Widget::Battery{_ui.content};
     _rightBattery = new Widget::Battery{_ui.content};
     _caseBattery = new Widget::Battery{_ui.content};
-    for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
+    for (auto *battery : {_phoneBattery, _leftBattery, _rightBattery, _caseBattery}) {
         battery->setShape(Widget::Battery::Shape::Ring);
-        battery->setTextPadding(5);
-        battery->setBatterySize(36, 36);
+        battery->setTextPadding(6);
+        battery->setBatterySize(_ringDiameter, _ringDiameter);
         battery->setAnimated(true);
     }
+    _phoneBattery->setGlyph(Widget::Battery::Glyph::Phone);
+    _leftBattery->setGlyph(Widget::Battery::Glyph::LeftEarbud);
+    _leftBattery->setBadge(Widget::Battery::Badge::Left);
+    _rightBattery->setGlyph(Widget::Battery::Glyph::RightEarbud);
+    _rightBattery->setBadge(Widget::Battery::Badge::Right);
+    _caseBattery->setGlyph(Widget::Battery::Glyph::Case);
     _ui.layoutClose->addWidget(_closeButton);
 
+    _phoneBatteryTransition = new Widget::Transition{_phoneBattery};
+    _phoneBatteryTransition->SetShown(false, false);
     _leftBatteryTransition = new Widget::Transition{_leftBattery};
     _rightBatteryTransition = new Widget::Transition{_rightBattery};
     _caseBatteryTransition = new Widget::Transition{_caseBattery};
@@ -114,6 +141,13 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _hintTransition = new Widget::Transition{_ui.hintLabel};
     _hintTransition->SetRise(6);
     _noiseTransition = new Widget::Transition{_ui.noiseContainer};
+    _noiseTitleTransition = new Widget::Transition{_noiseTitle};
+    _noiseTitleTransition->SetRise(6);
+    _noiseTitleTransition->SetShown(false, false);
+
+    _phoneRow = new Widget::PhoneRow{_ui.content};
+    _phoneTransition = new Widget::Transition{_phoneRow};
+    _phoneTransition->SetShown(false, false);
 
     ApplyTheme();
     connect(&Theme::Manager::Instance(), &Theme::Manager::AboutToChange, this, [this] {
@@ -209,6 +243,15 @@ void MainWindow::Unbind()
     Repaint();
 }
 
+void MainWindow::UpdatePhone(const PhoneView &view)
+{
+    if (view == _phoneView) {
+        return;
+    }
+    _phoneView = view;
+    Repaint();
+}
+
 QString MainWindow::NoiseModeName(Core::Buds::NoiseMode mode)
 {
     switch (mode) {
@@ -254,7 +297,16 @@ void MainWindow::Repaint()
         Animating() && _lastPresentation.has_value() && presentation.deviceModel.has_value();
     _lastPresentation = presentation;
 
-    SetCardTarget(CardHeightFor(presentation), Animating());
+    const auto rings = PresentDeviceRings(presentation, _phoneView);
+    const auto phone = PresentPhoneRow(_phoneView);
+    _layout = LayoutPopup({
+        .bindButton = presentation.buttonAction != ButtonAction::NoButton,
+        .batteries = !rings.empty(),
+        .noise = presentation.deviceModel.has_value() && presentation.noiseMode.has_value(),
+        .phone = phone.visible,
+    });
+    ApplyLayout();
+    SetCardTarget(_layout.cardHeight, Animating());
 
     FitDeviceLabelFont(presentation.title);
     ChangeButtonAction(presentation.buttonAction);
@@ -284,8 +336,11 @@ void MainWindow::Repaint()
         _scene->SetPlacement({true, true, false, false}, Animating() && hadDevice);
     }
 
-    UpdateBatteries(presentation);
+    UpdateBatteries(rings);
     UpdateNoiseControl(presentation);
+    _phoneRow->SetPresentation(phone);
+    _phoneTransition->SetShown(phone.visible, Animating());
+    update();
 }
 
 bool MainWindow::Animating() const
@@ -293,13 +348,36 @@ bool MainWindow::Animating() const
     return _isVisible && isVisible() && Motion::Enabled();
 }
 
-int MainWindow::CardHeightFor(const MainWindowPresentation &presentation) const
+void MainWindow::ApplyLayout()
 {
-    if (presentation.deviceModel.has_value()) {
-        return presentation.noiseMode.has_value() ? _cardFullHeight : _cardBatteriesHeight;
+    // Moved without animation, so the content stays on the module cards drawn underneath.
+    _statusTransition->MoveTo(_layout.status.topLeft(), false);
+    _ui.statusLabel->resize(_layout.status.size());
+    _ui.closeContainer->setGeometry(_layout.close);
+    _ui.sceneContainer->setGeometry(_layout.scene);
+    if (_layout.bindButton.has_value()) {
+        _ui.pushButton->setGeometry(*_layout.bindButton);
     }
-    return presentation.buttonAction != ButtonAction::NoButton ? _cardButtonHeight
-                                                               : _cardPictureHeight;
+    if (_layout.noise.has_value()) {
+        _noiseTransition->MoveTo(_layout.noiseControl.topLeft(), false);
+        _ui.noiseContainer->resize(_layout.noiseControl.size());
+        _noiseControl->setGeometry(QRect{QPoint{}, _layout.noiseControl.size()});
+        _noiseTitleTransition->MoveTo(_layout.noiseTitle.topLeft(), false);
+        _noiseTitle->resize(_layout.noiseTitle.size());
+        _hintTransition->MoveTo(_layout.noiseTitle.topLeft(), false);
+        _ui.hintLabel->resize(_layout.noiseTitle.size());
+    }
+    if (_layout.phone.has_value()) {
+        _phoneTransition->MoveTo(_layout.phone->topLeft(), false);
+        _phoneRow->resize(_layout.phone->size());
+    }
+}
+
+QColor MainWindow::ModuleColor() const
+{
+    // One step off the panel, like the modules of Control Center.
+    const auto &colors = Theme::Manager::Instance().Colors();
+    return colors.dark ? colors.mainSurface.lighter(150) : colors.mainSurface.darker(105);
 }
 
 void MainWindow::SetCardTarget(int height, bool animate)
@@ -346,10 +424,11 @@ QRect MainWindow::CardGeometry() const
 
 QList<qreal> MainWindow::RevealBands() const
 {
+    // The modules arrive one by one, top to bottom.
     QList<qreal> bands;
-    for (const auto top : _revealBands) {
-        if (top < _cardHeight) {
-            bands.append(top);
+    for (const auto &module : _layout.Modules()) {
+        if (module.top() < _cardHeight) {
+            bands.append(module.top());
         }
     }
     return bands;
@@ -359,7 +438,7 @@ void MainWindow::PlayBatteryIntro()
 {
     // After the card has mostly grown, left to right.
     int delay = 160;
-    for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
+    for (auto *battery : {_phoneBattery, _leftBattery, _rightBattery, _caseBattery}) {
         if (!battery->isHidden()) {
             battery->playIntro(delay);
             delay += 70;
@@ -414,43 +493,52 @@ void MainWindow::UpdateStatusLine(const MainWindowPresentation &presentation)
     _statusTransition->SetShown(!text.isEmpty(), Animating());
 }
 
-void MainWindow::UpdateBatteries(const MainWindowPresentation &presentation)
+void MainWindow::UpdateBatteries(const std::vector<DeviceRingPresentation> &rings)
 {
     const bool animate = Animating();
-    std::vector<std::pair<Widget::Battery *, Widget::Transition *>> shown;
-    const auto apply = [&](Widget::Battery *widget, Widget::Transition *transition,
-                           const BatteryPresentation &battery) {
-        if (!battery.visible) {
-            transition->SetShown(false, animate);
-            return;
-        }
+    // In the order of `DeviceGlyph`.
+    const std::array<std::pair<Widget::Battery *, Widget::Transition *>, 4> widgets{{
+        {_phoneBattery, _phoneBatteryTransition},
+        {_leftBattery, _leftBatteryTransition},
+        {_rightBattery, _rightBatteryTransition},
+        {_caseBattery, _caseBatteryTransition},
+    }};
+    std::array<const DeviceRingPresentation *, 4> byGlyph{};
+    for (const auto &ring : rings) {
+        byGlyph[static_cast<size_t>(ring.glyph)] = &ring;
+    }
 
+    std::vector<std::pair<Widget::Battery *, Widget::Transition *>> shown;
+    for (size_t i = 0; i < widgets.size(); ++i) {
+        const auto &[widget, transition] = widgets[i];
+        const auto *ring = byGlyph[i];
+        if (ring == nullptr) {
+            transition->SetShown(false, animate);
+            continue;
+        }
         const bool appearing = widget->isHidden();
-        widget->setCharging(battery.charging);
-        widget->setValue(battery.value);
-        // A gauge that turns up in view (the case reports in) fills like the others did.
+        widget->setCharging(ring->charging);
+        widget->setValue(ring->value);
+        // A ring that turns up in view (the case reports in) fills like the others did.
         if (appearing && animate) {
             widget->playIntro(Widget::Transition::kFadeDuration / 2);
         }
-        static_assert(
-            static_cast<int>(Widget::Battery::Badge::Case) == static_cast<int>(BatteryBadge::Case),
-            "BatteryBadge and Widget::Battery::Badge must line up");
-        widget->setBadge(static_cast<Widget::Battery::Badge>(battery.badge));
         shown.emplace_back(widget, transition);
-    };
-
-    apply(_leftBattery, _leftBatteryTransition, presentation.leftBattery);
-    apply(_rightBattery, _rightBatteryTransition, presentation.rightBattery);
-    apply(_caseBattery, _caseBatteryTransition, presentation.caseBattery);
+    }
+    if (!_layout.batteries.has_value()) {
+        return;
+    }
 
     // One centred row with the rings an equal step apart.
-    constexpr int kStep = 84;
-    const qreal firstCenter = width() / 2.0 - kStep * (static_cast<qreal>(shown.size()) - 1) / 2;
-    for (size_t i = 0; i < shown.size(); ++i) {
+    const QRect module = *_layout.batteries;
+    const int count = static_cast<int>(shown.size());
+    const int step = (std::min)(76, module.width() / (std::max)(count, 1));
+    const qreal firstCenter = module.left() + module.width() / 2.0 - step * (count - 1) / 2.0;
+    for (int i = 0; i < count; ++i) {
         const auto &[widget, transition] = shown[i];
-        const int centerX = qRound(firstCenter + kStep * static_cast<qreal>(i));
+        const int centerX = qRound(firstCenter + step * i);
         // A ring that appears takes its place first and fades in there; the others glide over.
-        transition->MoveTo({centerX - widget->width() / 2, _batteryTop}, animate);
+        transition->MoveTo({centerX - widget->width() / 2, module.top() + 8}, animate);
         transition->SetShown(true, animate);
     }
 }
@@ -467,6 +555,7 @@ void MainWindow::UpdateNoiseControl(const MainWindowPresentation &presentation)
         _hintTimer->stop();
         _transientHint = false;
         _hintTransition->SetShown(false, Animating());
+        _noiseTitleTransition->SetShown(false, Animating());
         return;
     }
 
@@ -536,6 +625,9 @@ void MainWindow::ShowHint(const QString &text, HintTone tone, std::chrono::milli
         }
         _hintTransition->SetShown(true, Animating());
     }
+
+    // A hint takes the module heading's place while it is shown.
+    _noiseTitleTransition->SetShown(text.isEmpty() && _noiseTransition->IsShown(), Animating());
 
     _transientHint = duration > 0ms;
     if (_transientHint) {
@@ -620,8 +712,10 @@ void MainWindow::ApplyTheme()
     Utils::Qt::SetPaletteColor(this, QPalette::Window, colors.mainSurface);
     Utils::Qt::SetPaletteColor(_ui.deviceLabel, QPalette::WindowText, colors.mainText);
     Utils::Qt::SetPaletteColor(_ui.statusLabel, QPalette::WindowText, colors.mainTextSecondary);
+    Utils::Qt::SetPaletteColor(_noiseTitle, QPalette::WindowText, colors.mainTextSecondary);
+    _phoneRow->update();
 
-    for (auto *battery : {_leftBattery, _rightBattery, _caseBattery}) {
+    for (auto *battery : {_phoneBattery, _leftBattery, _rightBattery, _caseBattery}) {
         battery->setNormalColor(colors.batteryNormal);
         battery->setAlarmColor(colors.batteryAlarm);
         battery->setBorderColor(colors.batteryBorder);
@@ -632,8 +726,9 @@ void MainWindow::ApplyTheme()
         Utils::Qt::SetPaletteColor(battery, QPalette::WindowText, colors.mainText);
     }
 
-    const auto track =
-        colors.dark ? colors.mainSurface.lighter(140) : colors.mainSurface.darker(106);
+    // Round buttons one step off their module.
+    const auto module = ModuleColor();
+    const auto track = colors.dark ? module.lighter(160) : module.darker(110);
     _noiseControl->SetColors({
         .track = track,
         .pill = colors.accent,
@@ -657,48 +752,46 @@ void MainWindow::paintEvent(QPaintEvent *event)
     Q_UNUSED(event);
 
     QPainter painter{this};
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRectF card{CardRect()};
     // The reveal outlines its own growing shape; a snapshot with the outline baked in would show
     // a second, smaller one while it is scaled up inside that shape.
-    Theme::PaintCardSurface(painter, QRectF{CardRect()}, _windowCornerRadius, !_grabbingSnapshot);
+    Theme::PaintCardSurface(painter, card, PopupMetrics::kPanelRadius, !_grabbingSnapshot);
+
+    // The module cards ride on the content, which keeps to the card's top.
+    QPainterPath clip;
+    clip.addRoundedRect(card, PopupMetrics::kPanelRadius, PopupMetrics::kPanelRadius);
+    painter.setClipPath(clip);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(ModuleColor());
+    const QPoint offset = _ui.content->pos();
+    for (const auto &module : _layout.Modules()) {
+        painter.drawRoundedRect(
+            QRectF{module.translated(offset)}, PopupMetrics::kModuleRadius,
+            PopupMetrics::kModuleRadius);
+    }
 }
 
 void MainWindow::FitDeviceLabelFont(const QString &text)
 {
-    // The title is centred on the window with its first line at a fixed height; a name too long
-    // for one line wraps onto a second before the font shrinks.
-    const int availableWidth = _titleMaximumWidth;
-    const int left = (width() - availableWidth) / 2;
-
-    // Line heights come from the laid-out text, not the primary font alone: CJK names are drawn
-    // with a taller fallback font.
-    const auto lineHeight = [](const QFontMetrics &metrics, const QString &line) {
-        return metrics
-            .boundingRect(QRect{0, 0, QWIDGETSIZE_MAX, QWIDGETSIZE_MAX}, Qt::TextSingleLine, line)
-            .height();
-    };
-
+    // One line at the top left, shrinking before it is cut short.
+    const QRect area = _layout.title;
     auto font = _ui.deviceLabel->font();
     QString displayText = text;
-    int firstLineHeight = 0;
-    int textHeight = 0;
     for (int size = _deviceLabelMaximumPointSize;; --size) {
         font.setPointSize(size);
         const QFontMetrics metrics{font};
-        firstLineHeight = lineHeight(metrics, text);
-        if (metrics.horizontalAdvance(text) <= availableWidth) {
-            textHeight = firstLineHeight;
+        if (metrics.horizontalAdvance(text) <= area.width()) {
             break;
         }
         if (size <= _deviceLabelMinimumPointSize) {
-            displayText = metrics.elidedText(text, Qt::ElideMiddle, availableWidth);
-            firstLineHeight = textHeight = lineHeight(metrics, displayText);
+            displayText = metrics.elidedText(text, Qt::ElideRight, area.width());
             break;
         }
     }
 
-    const int top = qRound(_titleFirstLineCentreY - firstLineHeight / 2.0);
     _ui.deviceLabel->setFont(font);
-    _ui.deviceLabel->setGeometry(left, top, availableWidth, textHeight);
+    _ui.deviceLabel->setGeometry(area);
     _ui.deviceLabel->setText(displayText);
     _ui.deviceLabel->setAccessibleName(text);
     _ui.deviceLabel->setToolTip(displayText == text ? QString{} : text);
@@ -766,7 +859,7 @@ void MainWindow::Reveal(bool activate)
     _reveal->SetBands(RevealBands());
     _reveal->SetLiveSource([this] { return GrabSnapshot(); });
     PlayBatteryIntro();
-    _reveal->Play(_revealSnapshot, CardGeometry(), _windowCornerRadius, true, [this, showCard] {
+    _reveal->Play(_revealSnapshot, CardGeometry(), PopupMetrics::kPanelRadius, true, [this, showCard] {
         if (!_isVisible) {
             return;
         }
@@ -806,7 +899,7 @@ void MainWindow::DoHide()
 
     // Closing while it still opens: the same card shrinks back from where it got to.
     if (!isVisible()) {
-        _reveal->Play(_revealSnapshot, _reveal->geometry(), _windowCornerRadius, false, [this] {
+        _reveal->Play(_revealSnapshot, _reveal->geometry(), PopupMetrics::kPanelRadius, false, [this] {
             _reveal->hide();
         });
         return;
@@ -820,7 +913,7 @@ void MainWindow::DoHide()
     _themeFade->Stop();
     hide();
     _reveal->Play(
-        _revealSnapshot, geometry, _windowCornerRadius, false, [this] { _reveal->hide(); });
+        _revealSnapshot, geometry, PopupMetrics::kPanelRadius, false, [this] { _reveal->hide(); });
 }
 
 void MainWindow::showEvent(QShowEvent *event)

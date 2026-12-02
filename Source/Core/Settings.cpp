@@ -170,6 +170,14 @@ void OnApply_battery_on_taskbar(const Fields &newFields)
     });
 }
 
+void OnApply_phone_address(const Fields &newFields)
+{
+    LOG(Info, "OnApply_phone_address: {}", LogSensitiveData(newFields.phone_address));
+
+    Impl::NotifyApplyObserver(
+        [&](ApplyObserver &observer) { observer.OnPhoneAddressChanged(newFields.phone_address); });
+}
+
 class Manager : public Helper::Singleton<Manager>
 {
 protected:

@@ -27,6 +27,9 @@ Transition::Transition(QWidget *target)
       _fade{_effect, "opacity"}, _move{target, "pos"}
 {
     _effect->setOpacity(1.0);
+    // Only on while a fade runs. The effect paints the widget from a cache that a move of a parent
+    // does not refresh, so a widget left with it on can show where it was before the card grew.
+    _effect->setEnabled(false);
     target->setGraphicsEffect(_effect);
     _shown = !target->isHidden();
 
@@ -36,6 +39,8 @@ Transition::Transition(QWidget *target)
         if (!_shown && _target) {
             _target->hide();
         }
+        _effect->setOpacity(1.0);
+        _effect->setEnabled(false);
     });
 
     _move.setDuration(kMoveDuration);
@@ -72,6 +77,7 @@ void Transition::SetShown(bool shown, bool animate)
     if (!animate) {
         _fade.stop();
         _effect->setOpacity(1.0);
+        _effect->setEnabled(false);
         _target->setVisible(shown);
         return;
     }
@@ -79,6 +85,7 @@ void Transition::SetShown(bool shown, bool animate)
     if (shown) {
         if (!wasShown || _target->isHidden()) {
             if (_target->isHidden()) {
+                _effect->setEnabled(true);
                 _effect->setOpacity(0.0);
                 _target->show();
                 RiseIntoPlace();
@@ -88,6 +95,7 @@ void Transition::SetShown(bool shown, bool animate)
             return; // already fully shown
         }
         _fade.stop();
+        _effect->setEnabled(true);
         _fade.setStartValue(_effect->opacity());
         _fade.setEndValue(1.0);
         _fade.start();
@@ -100,6 +108,7 @@ void Transition::SetShown(bool shown, bool animate)
             return; // already fading out
         }
         _fade.stop();
+        _effect->setEnabled(true);
         _fade.setStartValue(_effect->opacity());
         _fade.setEndValue(0.0);
         _fade.start();
@@ -133,6 +142,7 @@ void Transition::Refresh(bool animate)
         return;
     }
     _fade.stop();
+    _effect->setEnabled(true);
     _fade.setStartValue(_rise == 0 ? 0.25 : 0.0);
     _fade.setEndValue(1.0);
     _fade.start();

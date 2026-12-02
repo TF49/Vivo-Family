@@ -56,7 +56,18 @@ add_dependencies(PopupTests apd_translations)
 
 add_test(NAME PopupTests COMMAND PopupTests)
 
-foreach(test_target BudsDomainTests QuickConnectTests PopupTests)
+add_executable(WatcherPolicyTests WatcherPolicyTests.cpp)
+target_link_libraries(WatcherPolicyTests PRIVATE Qt6::Core Qt6::Test)
+target_include_directories(WatcherPolicyTests PRIVATE "${CMAKE_SOURCE_DIR}")
+add_test(NAME WatcherPolicyTests COMMAND WatcherPolicyTests)
+
+# The phone protocol and session, against a scripted companion app. No Bluetooth radio needed.
+add_executable(PhoneTests PhoneTests.cpp)
+target_link_libraries(PhoneTests PRIVATE apd_core apd_presentation Qt6::Test)
+target_include_directories(PhoneTests PRIVATE "${CMAKE_SOURCE_DIR}")
+add_test(NAME PhoneTests COMMAND PhoneTests)
+
+foreach(test_target BudsDomainTests QuickConnectTests PopupTests WatcherPolicyTests PhoneTests)
     add_custom_command(
         TARGET ${test_target}
         POST_BUILD

@@ -51,6 +51,7 @@ constexpr qreal kPendingStillOpacity = 0.7;
 constexpr qreal kPendingShimmerOpacity = 0.85;
 // Labels and icons of a disabled control.
 constexpr qreal kDisabledContentOpacity = 0.4;
+constexpr qreal kDisabledLabelOpacity = 0.65;
 
 qreal Lerp(qreal from, qreal to, qreal t)
 {
@@ -234,6 +235,9 @@ QRectF SegmentedControl::PillRect() const
     if (!_selected.has_value()) {
         return {};
     }
+    if (_style == Style::Round) {
+        return DropletRect(CircleRect(_from), CircleRect(_to), _progress);
+    }
     QRectF pill = DropletRect(_from, _to, _progress)
                       .adjusted(kPillInset, kPillInset, -kPillInset, -kPillInset);
     // The overshoot never leaves the track.
@@ -265,6 +269,22 @@ void SegmentedControl::SetColors(const Colors &colors)
     update();
 }
 
+void SegmentedControl::SetStyle(Style style)
+{
+    if (_style == style) {
+        return;
+    }
+    _style = style;
+    update();
+}
+
+QRectF SegmentedControl::CircleRect(const QRectF &segment) const
+{
+    return {
+        segment.center().x() - kRoundSize / 2.0, 0.0, static_cast<qreal>(kRoundSize),
+        static_cast<qreal>(kRoundSize)};
+}
+
 QRectF SegmentedControl::SegmentRect(int index) const
 {
     const qreal segmentWidth =
@@ -288,6 +308,10 @@ void SegmentedControl::paintEvent(QPaintEvent *event)
 
     QPainter painter{this};
     painter.setRenderHint(QPainter::Antialiasing);
+    if (_style == Style::Round) {
+        PaintRound(painter);
+        return;
+    }
     // Disabled, the pill turns neutral instead of fading: a translucent accent over the track
     // mixes into a muddy colour of its own.
     const bool enabled = isEnabled();
@@ -319,17 +343,8 @@ void SegmentedControl::paintEvent(QPaintEvent *event)
         const qreal radius = pill.height() / 2;
         painter.drawRoundedRect(pill, radius, radius);
 
-        if (enabled && _shimmer >= 0.0) {
-            // A soft band of light crossing the pill from left to right.
-            const qreal band = pill.width() * 0.6;
-            const qreal x = pill.left() - band + (pill.width() + band) * _shimmer;
-            QLinearGradient gradient{QPointF{x, 0}, QPointF{x + band, 0}};
-            gradient.setColorAt(0.0, QColor{255, 255, 255, 0});
-            gradient.setColorAt(0.5, QColor{255, 255, 255, 70});
-            gradient.setColorAt(1.0, QColor{255, 255, 255, 0});
-            QPainterPath shape;
-            shape.addRoundedRect(pill, radius, radius);
-            painter.fillPath(shape, gradient);
+        if (enabled) {
+            PaintShimmer(painter, pill, radius);
         }
     }
 
@@ -359,6 +374,88 @@ void SegmentedControl::paintEvent(QPaintEvent *event)
         painter.setPen(color);
         painter.drawText(
             QRectF{rect.left(), top + kIconSize + 4, rect.width(), metrics.height()},
+            Qt::AlignHCenter | Qt::AlignTop, _segments[i].text);
+    }
+}
+
+void SegmentedControl::PaintShimmer(QPainter &painter, const QRectF &pill, qreal radius) const
+{
+    if (_shimmer < 0.0) {
+        return;
+    }
+    // A soft band of light crossing the pill from left to right.
+    const qreal band = pill.width() * 0.6;
+    const qreal x = pill.left() - band + (pill.width() + band) * _shimmer;
+    QLinearGradient gradient{QPointF{x, 0}, QPointF{x + band, 0}};
+    gradient.setColorAt(0.0, QColor{255, 255, 255, 0});
+    gradient.setColorAt(0.5, QColor{255, 255, 255, 70});
+    gradient.setColorAt(1.0, QColor{255, 255, 255, 0});
+    QPainterPath shape;
+    shape.addRoundedRect(pill, radius, radius);
+    painter.fillPath(shape, gradient);
+}
+
+void SegmentedControl::PaintRound(QPainter &painter)
+{
+    const bool enabled = isEnabled();
+    const QRectF pill = PillRect();
+
+    painter.setPen(Qt::NoPen);
+    for (int i = 0; i < Count(); ++i) {
+        QColor fill = _colors.track;
+        if (enabled && i < static_cast<int>(_hoverLevels.size()) && _hoverLevels[i] > 0.01) {
+            const qreal t = _hoverLevels[i];
+            fill = QColor::fromRgbF(
+                Lerp(fill.redF(), _colors.hover.redF(), t),
+                Lerp(fill.greenF(), _colors.hover.greenF(), t),
+                Lerp(fill.blueF(), _colors.hover.blueF(), t), fill.alphaF());
+        }
+        painter.setBrush(fill);
+        painter.drawEllipse(CircleRect(SegmentRect(i)));
+    }
+
+    if (!pill.isNull()) {
+        QColor color = enabled ? _colors.pill : _colors.hover;
+        color.setAlphaF(color.alphaF() * _pulse);
+        painter.setBrush(color);
+        const qreal radius = (std::min)(pill.width(), pill.height()) / 2;
+        painter.drawRoundedRect(pill, radius, radius);
+        if (enabled) {
+            PaintShimmer(painter, pill, radius);
+        }
+    }
+
+    QFont font = this->font();
+    font.setPointSizeF(9.0);
+    const QFontMetricsF metrics{font};
+
+    for (int i = 0; i < Count(); ++i) {
+        const QRectF segment = SegmentRect(i);
+        const QRectF circle = CircleRect(segment);
+        // A button reads as selected while the drop's middle is over it.
+        const bool selected =
+            !pill.isNull() && pill.center().x() >= circle.left() && pill.center().x() <= circle.right();
+        QColor iconColor = selected && enabled ? _colors.selectedText : _colors.text;
+        QColor labelColor = _colors.text;
+        if (!enabled) {
+            // The buttons fade; their names stay readable, to tell what will be there.
+            iconColor.setAlphaF(iconColor.alphaF() * kDisabledContentOpacity);
+            labelColor.setAlphaF(labelColor.alphaF() * kDisabledLabelOpacity);
+        }
+
+        PaintIcon(
+            painter, _segments[i].icon,
+            QRectF{
+                circle.center().x() - kIconSize / 2, circle.center().y() - kIconSize / 2, kIconSize,
+                kIconSize},
+            iconColor, _confirmIndex == i ? _confirm : 0.0);
+
+        QFont labelFont = font;
+        labelFont.setWeight(selected ? QFont::DemiBold : QFont::Normal);
+        painter.setFont(labelFont);
+        painter.setPen(labelColor);
+        painter.drawText(
+            QRectF{segment.left(), circle.bottom() + 6, segment.width(), metrics.height()},
             Qt::AlignHCenter | Qt::AlignTop, _segments[i].text);
     }
 }

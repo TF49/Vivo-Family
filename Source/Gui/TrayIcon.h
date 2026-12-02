@@ -21,16 +21,16 @@
 #include <functional>
 
 #include <QSystemTrayIcon>
-#include <QMenu>
-#include <QAction>
-#include <QActionGroup>
 
 #include "../Core/Buds.h"
+#include "../Core/Phone.h"
 #include "../Core/QuickConnect.h"
 #include "Base.h"
 #include "DeviceBinding.h"
 #include "MainWindowPresentation.h"
+#include "PhonePresentation.h"
 #include "TrayActivation.h"
+#include "TrayPanel.h"
 #include "SettingsWindow.h"
 #include "NotificationWindow.h"
 
@@ -55,6 +55,14 @@ public:
     void Unbind();
     void ShowContextMenu(const QPoint &position);
 
+    // The phone. `address` 0 means none is bound.
+    void SetPhoneBound(uint64_t address);
+    void SetPhoneConnected(const QString &name);
+    void SetPhoneDisconnected();
+    void UpdatePhoneStatus(const Core::Phone::Status &status);
+    void UpdatePairedPhones(const QList<Core::Phone::DeviceSummary> &phones);
+    void ShowPhoneNotification(const Core::Phone::Notification &notification);
+
 Q_SIGNALS:
     void OnTrayIconBatteryChangedSafely(Core::Settings::TrayIconBatteryBehavior value);
     void OnLowAudioLatencyChangedSafely(bool enabled);
@@ -62,6 +70,9 @@ Q_SIGNALS:
     void NoiseModeRequested(Core::Buds::NoiseMode mode);
     void SwitchDeviceRequested(uint64_t address);
     void ToolTipChanged(const QString &text);
+    void PairedPhonesRefreshRequested();
+    // What is known about the bound phone changed; the popup shows it too.
+    void PhoneViewChanged(const Gui::PhoneView &view);
 
 private:
     struct IconRenderState {
@@ -73,23 +84,18 @@ private:
     };
 
     QSystemTrayIcon *_tray = new QSystemTrayIcon{this};
-    QMenu *_menu = new QMenu{this};
-    QMenu *_menuDevices = new QMenu{tr("Earbuds"), this};
-    QAction *_actionAddDevice = new QAction{tr("Add earbuds..."), this};
+    // Opens on a right click, in place of a context menu.
+    TrayPanel *_panel = new TrayPanel{this};
     QList<Core::Buds::DeviceSummary> _devices;
     LowBatteryMonitor _lowBattery;
     DeviceBinder *_binder = new DeviceBinder{this};
-    QMenu *_menuNoise = new QMenu{tr("Noise control"), this};
-    QActionGroup *_noiseActions = new QActionGroup{this};
-    QAction *_actionNoiseHint = new QAction{tr("Wear an earbud to switch noise control"), this};
-    QAction *_noiseHintSeparator{nullptr};
-    QAction *_actionNoiseCancelling = new QAction{tr("Noise cancelling"), this};
-    QAction *_actionNoiseOff = new QAction{tr("Off"), this};
-    QAction *_actionTransparency = new QAction{tr("Transparency"), this};
-    QAction *_actionLowAudioLatency = new QAction{tr("Low audio latency (may cause hiss)"), this};
-    QAction *_actionSettings = new QAction{tr("Settings"), this};
-    QAction *_actionAbout = new QAction{tr("About"), this};
-    QAction *_actionQuit = new QAction{tr("Quit"), this};
+    bool _lowAudioLatency{false};
+    // Read when the panel opens: `PublishPanel` also runs from settings observers, which hold
+    // the settings lock and must not take it again.
+    bool _phoneNotifications{true};
+    QList<Core::Phone::DeviceSummary> _pairedPhones;
+    uint64_t _phoneAddress{0};
+    PhoneView _phone;
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};
@@ -103,8 +109,9 @@ private:
     void Repaint();
     void ExecuteTrayActivation(TrayActivationAction action);
 
-    void RetranslateMenu();
-    void RebuildDeviceMenu();
+    // Hands the panel what it shows now.
+    void PublishPanel();
+    QString BoundPhoneName() const;
 
     static std::optional<QImage>
     GenerateIcon(int size, const std::optional<QString> &optText, bool low);
@@ -120,7 +127,6 @@ protected:
     SettingsWindow _settingsWindow;
 
     UTILS_QT_REGISTER_LANGUAGECHANGE(QWidget, [this] {
-        RetranslateMenu();
         Repaint();
     });
 };

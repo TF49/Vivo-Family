@@ -272,12 +272,14 @@ set(
     APD_DOMAIN_CODE_FILES
 
     "Source/Core/VivoProtocol.cpp"
+    "Source/Core/PhoneProtocol.cpp"
 )
 
 set(
     APD_CORE_CODE_FILES
 
     "Source/Core/Buds.cpp"
+    "Source/Core/Phone.cpp"
     "Source/Core/QuickConnect.cpp"
     "Source/Core/PlaybackMonitor.cpp"
     "Source/Core/Settings.cpp"
@@ -289,6 +291,9 @@ set(
     APD_PRESENTATION_CODE_FILES
 
     "Source/Gui/MainWindowPresentation.cpp"
+    "Source/Gui/PhonePresentation.cpp"
+    "Source/Gui/PopupPresentation.cpp"
+    "Source/Gui/TrayPanelPresentation.cpp"
 )
 
 set(
@@ -298,6 +303,7 @@ set(
     "Source/Gui/Motion.cpp"
     "Source/Gui/DeviceBinding.cpp"
     "Source/Gui/TrayIcon.cpp"
+    "Source/Gui/TrayPanel.cpp"
     "Source/Gui/NotificationWindow.cpp"
     "Source/Gui/TaskbarStatus.cpp"
     "Source/Gui/MainWindow.cpp"
@@ -307,6 +313,8 @@ set(
     "Source/Gui/Widget/Battery.cpp"
     "Source/Gui/Widget/CloseButton.cpp"
     "Source/Gui/Widget/DeviceScene.cpp"
+    "Source/Gui/Widget/PanelRow.cpp"
+    "Source/Gui/Widget/PhoneRow.cpp"
     "Source/Gui/Widget/PopupReveal.cpp"
     "Source/Gui/Widget/Transition.cpp"
     "Source/Gui/Widget/SegmentedControl.cpp"
@@ -536,6 +544,31 @@ endforeach()
 target_include_directories(${PROJECT_NAME} PRIVATE "${PROJECT_BINARY_DIR}/Source")
 
 ##################################################
+# Bluetooth watcher
+#
+# A small Win32 + C++/WinRT program without Qt. It is what launches at sign-in: it starts the main
+# program when Bluetooth turns on and asks it to quit when Bluetooth turns off.
+#
+
+set(APD_WATCHER_TARGET ${PROJECT_NAME}Watcher)
+
+add_executable(
+    ${APD_WATCHER_TARGET} WIN32
+
+    "Source/Watcher/WatcherMain_win.cpp"
+    "Source/Resource/Resource.rc"
+)
+
+target_include_directories(${APD_WATCHER_TARGET} PRIVATE "${PROJECT_BINARY_DIR}/Source")
+set_target_properties(${APD_WATCHER_TARGET} PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+target_compile_definitions(
+    ${APD_WATCHER_TARGET} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
+)
+
+# Building or deploying the main program always brings the watcher next to it.
+add_dependencies(${PROJECT_NAME} ${APD_WATCHER_TARGET})
+
+##################################################
 
 if (MSVC)
     if (APD_QT_DEPLOY)
@@ -634,7 +667,7 @@ if (APD_GENERATE_INSTALLER)
         )
         set(
             CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
-            "${APD_NSIS_InstallerCloseRunningApp_COMMANDS}SetRegView 64\nDelete \\\"$DESKTOP\\\\${SHORTCUT_NAME}.lnk\\\""
+            "${APD_NSIS_InstallerCloseRunningApp_COMMANDS}SetRegView 64\nDelete \\\"$DESKTOP\\\\${SHORTCUT_NAME}.lnk\\\"\nDeleteRegValue HKCU \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\" \\\"${PROJECT_NAME}\\\""
         )
     endif()
 
