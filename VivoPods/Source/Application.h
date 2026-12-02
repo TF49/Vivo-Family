@@ -1,0 +1,139 @@
+//
+// AirPodsDesktop - AirPods Desktop User Experience Enhancement Program.
+// Copyright (C) 2021-2022 SpriteOvO
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+
+#pragma once
+
+#include <memory>
+#include <SingleApplication>
+
+#include <QLocale>
+#include <optional>
+
+#include <QTranslator>
+
+#include "Core/Settings.h"
+#include "Opts.h"
+
+namespace Core::Buds {
+class Manager;
+}
+
+namespace Core::Phone {
+class Manager;
+}
+
+namespace Core::LowAudioLatency {
+class Controller;
+}
+
+namespace Core::AutoStart {
+class Service;
+}
+
+namespace Core::QuickConnect {
+class Backend;
+class Controller;
+} // namespace Core::QuickConnect
+namespace Core::GlobalMedia {
+class PlaybackMonitor;
+}
+
+namespace Gui {
+class MainWindow;
+class TaskbarStatus;
+class TrayIcon;
+} // namespace Gui
+
+class QWinEventNotifier;
+
+class ApdApplication : public SingleApplication, private Core::Settings::ApplyObserver
+{
+    Q_OBJECT
+
+public:
+    static void PreConstruction();
+    ApdApplication(int argc, char *argv[]);
+    ~ApdApplication() override;
+
+    bool Prepare(int argc, char *argv[]);
+    int Run();
+
+    inline auto &GetLowAudioLatencyController()
+    {
+        return _lowAudioLatencyController;
+    }
+
+    int GetCurrentLoadedLocaleIndex() const
+    {
+        return _currentLoadedLocaleIndex;
+    }
+
+    static void QuitSafely();
+
+Q_SIGNALS:
+    void SetTranslatorSafely(const QLocale &locale);
+
+private:
+    static inline Opts::LaunchOptsManager _launchOptsMgr;
+    std::unique_ptr<QTranslator> _translator;
+    int _currentLoadedLocaleIndex{0};
+    // Declared before the GUI members: `Gui::TrayIcon` and the `Gui::SettingsWindow` it owns hold a
+    // reference to the controller, so the controller has to outlive them, and members are destroyed
+    // in reverse declaration order.
+    std::shared_ptr<Core::QuickConnect::Backend> _quickConnectBackend;
+    std::unique_ptr<Core::QuickConnect::Controller> _quickConnect;
+    std::unique_ptr<Core::GlobalMedia::PlaybackMonitor> _playbackMonitor;
+    std::unique_ptr<Gui::TrayIcon> _trayIcon;
+    std::unique_ptr<Gui::TaskbarStatus> _taskbarStatus;
+    std::unique_ptr<Gui::MainWindow> _mainWindow;
+    std::unique_ptr<Core::Buds::Manager> _budsManager;
+    std::unique_ptr<Core::Phone::Manager> _phoneManager;
+    std::unique_ptr<Core::LowAudioLatency::Controller> _lowAudioLatencyController;
+    std::unique_ptr<Core::AutoStart::Service> _autoStartService;
+    std::optional<bool> _hasBoundDevices;
+    // Signalled by the Bluetooth watcher when Bluetooth turns off (Windows `HANDLE`).
+    void *_quitRequestEvent{nullptr};
+    std::unique_ptr<QWinEventNotifier> _quitRequestNotifier;
+
+    void InitSettings(Core::Settings::LoadResult loadResult);
+    void FirstTimeUse();
+
+    void ConnectBudsManager();
+    void ConnectPhoneManager();
+    void ConnectGuiComponents();
+    void ListenForQuitRequest();
+
+    void SetTranslator(const QLocale &locale);
+    void InitTranslator();
+
+    void OnLanguageLocaleChanged(const QLocale &locale) override;
+    void OnAppearanceModeChanged(Core::Settings::AppearanceMode mode) override;
+    void OnAutoRunChanged(bool enable) override;
+    void OnLowAudioLatencyChanged(bool enable) override;
+    void OnAutomaticEarDetectionChanged(bool enable) override;
+    void OnBoundDevicesChanged(const QString &boundDevices) override;
+    void OnDeviceColorsChanged(const QString &deviceColors) override;
+    void OnTrayIconBatteryChanged(Core::Settings::TrayIconBatteryBehavior behavior) override;
+    void OnTrayQuickConnectEnabledChanged(bool enable) override;
+    void OnAudioAutoConnectEnabledChanged(bool enable) override;
+    void OnTrayQuickConnectDeviceChanged(const QString &deviceId) override;
+    void OnTaskbarBatteryChanged(Core::Settings::TaskbarStatusBehavior behavior) override;
+    void OnPhoneAddressChanged(uint64_t address) override;
+};
+
+#define ApdApp (dynamic_cast<ApdApplication *>(QCoreApplication::instance()))

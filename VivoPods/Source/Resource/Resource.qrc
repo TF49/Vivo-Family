@@ -1,0 +1,26 @@
+<RCC>
+    <qresource prefix="/Resource">
+        <file>Image/Icon.svg</file>
+        <file>Image/Device/TWS_5e.svg</file>
+        <file>Image/Device/White/TWS_5e_Bud.svg</file>
+        <file>Image/Device/White/TWS_5e_CaseBack.svg</file>
+        <file>Image/Device/White/TWS_5e_CaseFront.svg</file>
+        <file>Image/Device/Black/TWS_5e_Bud.svg</file>
+        <file>Image/Device/Black/TWS_5e_CaseBack.svg</file>
+        <file>Image/Device/Black/TWS_5e_CaseFront.svg</file>
+        <file>Image/Device/SkyBlue/TWS_5e_Bud.svg</file>
+        <file>Image/Device/SkyBlue/TWS_5e_CaseBack.svg</file>
+        <file>Image/Device/SkyBlue/TWS_5e_CaseFront.svg</file>
+        <file>Image/Theme/CheckMarkLight.svg</file>
+        <file>Image/Theme/CheckMarkDark.svg</file>
+        <file>Image/Theme/ChevronDownLight.svg</file>
+        <file>Image/Theme/ChevronDownDark.svg</file>
+        <file>Font/Inter/Inter-Regular.ttf</file>
+        <file>Font/Inter/Inter-Medium.ttf</file>
+        <file>Font/Inter/Inter-SemiBold.ttf</file>
+        <file>Font/Inter/InterDisplay-Medium.ttf</file>
+        <file>Font/Inter/InterDisplay-SemiBold.ttf</file>
+        <file>Font/NotoSansTC/NotoSansTC-Variable.ttf</file>
+        <file>Audio/Silence.mp3</file>
+    </qresource>
+</RCC>

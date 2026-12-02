@@ -1,0 +1,606 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="fr_FR">
+<context>
+    <name>ApdApplication</name>
+    <message>
+        <source>Settings format has changed a bit and needs to be reconfigured.</source>
+        <translation>Le format des paramètres a un peu changé et doit être reconfiguré.</translation>
+    </message>
+    <message>
+        <source>Hello, welcome to %1!
+
+This seems to be your first time using this program.
+Let&apos;s configure something together.</source>
+        <translation>Bonjour, bienvenue dans %1 !
+
+Il semble que ce soit la première fois que vous utilisez ce programme.
+Configurons quelque chose ensemble.</translation>
+    </message>
+    <message>
+        <source>Do you want to enable the &quot;low audio latency&quot; feature?
+
+%1</source>
+        <translation>Voulez-vous activer la fonction « faible latence audio » ?
+
+%1</translation>
+    </message>
+    <message>
+        <source>Great! Everything is ready!
+
+Enjoy it all.</source>
+        <translation>Super ! Tout est prêt !
+
+Profitez bien de tout ça.</translation>
+    </message>
+    <message>
+        <source>You can find me in the system tray</source>
+        <translation>Vous me trouverez dans la zone de notification</translation>
+    </message>
+    <message>
+        <source>Click the icon to view battery information, right-click to customize settings or quit.</source>
+        <translation>Cliquez sur l&apos;icône pour afficher le niveau de batterie. Faites un clic droit pour personnaliser les paramètres ou quitter.</translation>
+    </message>
+    <message>
+        <source>Do you want this program to launch automatically when Bluetooth turns on?
+
+It stays closed after the system starts, opens once Bluetooth is on and quits when Bluetooth turns off. If you frequently use your earbuds with this computer, it is recommended that you click &quot;Yes&quot;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::DeviceBinder</name>
+    <message>
+        <source>All paired vivo earbuds are bound already.
+Pair another pair in Windows Bluetooth Settings to add it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No paired vivo earbuds found.
+You need to pair your earbuds in Windows Bluetooth Settings first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Please select your earbuds below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bind</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::MainWindow</name>
+    <message>
+        <source>Bind to vivo earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Both earbuds in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left earbud in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Right earbud in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In the charging case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Out of the case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect your earbuds to this PC to see their status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bind your earbuds to get started</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth is not available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switched to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wear an earbud to switch noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switching to %1...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No response from the earbuds. Wear them and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SelectWindow</name>
+    <message>
+        <source>OK</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::SettingsWindow</name>
+    <message>
+        <source>|</source>
+        <extracomment>To credit translators, you can leave your name here if you wish. (Sorted by time added, separated by &quot;|&quot; character, only single &quot;|&quot; for empty)</extracomment>
+        <translation>Oleh Hnat|</translation>
+    </message>
+    <message>
+        <source>Translation Contributors:</source>
+        <translation>Contributeurs à la traduction :</translation>
+    </message>
+    <message>
+        <source>Third-Party Libraries:</source>
+        <translation>Bibliothèques tierces :</translation>
+    </message>
+    <message>
+        <source>Saved device (not available)</source>
+        <translation>Appareil enregistré (indisponible)</translation>
+    </message>
+    <message>
+        <source>Restore Defaults</source>
+        <translation>Restaurer les valeurs par défaut</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Unknown earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Showing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No earbuds bound yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sky blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::TrayIcon</name>
+    <message>
+        <source>Left</source>
+        <translation>Gauche</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Droite</translation>
+    </message>
+    <message>
+        <source>Case</source>
+        <translation>Boîtier</translation>
+    </message>
+    <message>
+        <source>charging</source>
+        <translation>en charge</translation>
+    </message>
+    <message>
+        <source>Quick connection is disabled.</source>
+        <translation>La connexion rapide est désactivée.</translation>
+    </message>
+    <message>
+        <source>Choose a Bluetooth audio device in Settings first.</source>
+        <translation>Sélectionnez d&apos;abord un périphérique audio Bluetooth dans les paramètres.</translation>
+    </message>
+    <message>
+        <source>The selected device is not available. Turn it on or bring it into range.</source>
+        <translation>L&apos;appareil sélectionné n&apos;est pas disponible. Allumez-le ou rapprochez-le.</translation>
+    </message>
+    <message>
+        <source>Connecting to %1...</source>
+        <translation>Connexion à %1...</translation>
+    </message>
+    <message>
+        <source>Connection to %1 timed out.</source>
+        <translation>Le délai de connexion à %1 a expiré.</translation>
+    </message>
+    <message>
+        <source>Windows could not connect to %1.</source>
+        <translation>Windows n&apos;a pas pu se connecter à %1.</translation>
+    </message>
+    <message>
+        <source>Quick connect</source>
+        <translation>Connexion rapide</translation>
+    </message>
+    <message>
+        <source>Left earbud</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Right earbud</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Charging case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1: %2% left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low battery</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Gui::TrayPanel</name>
+    <message>
+        <source>Earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add earbuds...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wear an earbud to switch noise control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise cancelling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Transparency</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show phone notifications</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low audio latency (may cause hiss)</source>
+        <translation type="unfinished">Faible latence audio (peut provoquer un souffle)</translation>
+    </message>
+    <message>
+        <source>Settings...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation type="unfinished">À propos</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation type="unfinished">Quitter</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Earbuds information</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PhonePresentation</name>
+    <message>
+        <source>Phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Charging</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Unavailable</source>
+        <translation>Indisponible</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message>
+        <source>Waiting for Binding</source>
+        <translation>En attente de connexion</translation>
+    </message>
+    <message>
+        <source>Single-click the tray icon to connect the selected device when disconnected, or show battery information when connected. Battery information opens automatically after a successful connection.</source>
+        <translation>Cliquez une fois sur l’icône de la zone de notification pour connecter l’appareil sélectionné s’il est déconnecté, ou afficher le niveau de batterie s’il est connecté. Le niveau de batterie s’affiche automatiquement après une connexion réussie.</translation>
+    </message>
+    <message>
+        <source>Connect the selected device when audio starts playing and it is disconnected. After a failure, wait at least 30 seconds and start playback again to retry.</source>
+        <translation>Connecte l’appareil sélectionné au début de la lecture audio s’il est déconnecté. Après un échec, attendez au moins 30 secondes et relancez la lecture pour réessayer.</translation>
+    </message>
+    <message>
+        <source>Keeps the audio device awake while your earbuds are connected so short sounds start immediately. This may produce audible hiss and use more battery.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>It automatically pauses or resumes media when your earbuds are taken out or put in your ears.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows the battery window when your earbuds connect, without taking focus from the app in use. When off, open it from the tray icon.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows a notification once when an earbud or the case drops to 20% or below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows the notifications of your phone on this computer. Needs the Vivo Family app on the phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SelectWindow</name>
+    <message>
+        <source>Select</source>
+        <translation>Sélectionner</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsWindow</name>
+    <message>
+        <source>General</source>
+        <translation>Général</translation>
+    </message>
+    <message>
+        <source>Open logs directory</source>
+        <translation>Ouvrir le dossier des journaux</translation>
+    </message>
+    <message>
+        <source>Launch when Bluetooth turns on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Langue</translation>
+    </message>
+    <message>
+        <source>Visual</source>
+        <translation>Apparence</translation>
+    </message>
+    <message>
+        <source>Display battery on taskbar</source>
+        <translation>Afficher le niveau de batterie dans la barre des tâches</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Désactiver</translation>
+    </message>
+    <message>
+        <source>When low battery</source>
+        <translation>Lorsque la batterie est faible</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Toujours</translation>
+    </message>
+    <message>
+        <source>As text</source>
+        <translation>Sous forme de texte</translation>
+    </message>
+    <message>
+        <source>As icon</source>
+        <translation>Sous forme d&apos;icône</translation>
+    </message>
+    <message>
+        <source>Display battery on tray icon</source>
+        <translation>Afficher le niveau de batterie sur l&apos;icône de la zone de notification</translation>
+    </message>
+    <message>
+        <source>Features</source>
+        <translation>Fonctionnalités</translation>
+    </message>
+    <message>
+        <source>Automatic ear detection</source>
+        <translation>Détection automatique des oreilles</translation>
+    </message>
+    <message>
+        <source>Low audio latency</source>
+        <translation>Faible latence audio</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>À propos</translation>
+    </message>
+    <message>
+        <source>Copyright © 2021-2022 SpriteOvO. All rights reserved.</source>
+        <translation>Copyright © 2021-2022 SpriteOvO. Tous droits réservés.</translation>
+    </message>
+    <message>
+        <source>Connect the selected device on a tray icon click</source>
+        <translation>Connecter l&apos;appareil sélectionné en cliquant sur l&apos;icône de la zone de notification</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>Appareil</translation>
+    </message>
+    <message>
+        <source>The paired Bluetooth audio device a tray icon click connects.</source>
+        <translation>Le périphérique audio Bluetooth associé qui sera connecté lors d&apos;un clic sur l&apos;icône de la zone de notification.</translation>
+    </message>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostic</translation>
+    </message>
+    <message>
+        <source>Log files help when reporting an issue.</source>
+        <translation>Les fichiers journaux sont utiles pour signaler un problème.</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Apparence</translation>
+    </message>
+    <message>
+        <source>Use system setting</source>
+        <translation>Utiliser le paramètre système</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Clair</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>Connect automatically when audio starts playing</source>
+        <translation>Se connecter automatiquement au début de la lecture audio</translation>
+    </message>
+    <message>
+        <source>VivoPodsDesktop Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show battery when the earbuds connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Based on the open source &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;AirPodsDesktop&lt;/span&gt;&lt;/a&gt; and licensed under &lt;a href=&quot;https://github.com/SpriteOvO/AirPodsDesktop/blob/main/LICENSE&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GPLv3&lt;/span&gt;&lt;/a&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bound earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The popup follows the earbuds that connected last. Pick one from the tray menu to switch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add earbuds...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low battery alert</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>TrayPanelPresentation</name>
+    <message>
+        <source>Unknown earbuds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No phone in use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bound phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Don&apos;t use a phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+</TS>
