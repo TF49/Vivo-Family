@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 状态栏小图标：电脑 + 手机 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,4h14v9H2V4zM4,6v5h10V6H4zM6,15h6v2H6v-2zM17,8h5v12h-5V8zM18.5,10v7h2v-7h-2z" />
+</vector>

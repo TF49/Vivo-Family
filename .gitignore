@@ -1,0 +1,6 @@
+# Backup of VivoPods' own git directory from before the monorepo.
+.backup/
+
+# Local leftovers in VivoPods
+VivoPods/Build.old/
+VivoPods/Source/aqtinstall.log
