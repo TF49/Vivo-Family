@@ -16,6 +16,7 @@ import com.vivofamily.phone.protocol.PhoneHello
 import com.vivofamily.phone.protocol.PhoneStatus
 import com.vivofamily.phone.protocol.Protocol
 import com.vivofamily.phone.protocol.StatusThrottle
+import com.vivofamily.phone.protocol.WatchStatus
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
@@ -29,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * 线程模型：
  * - 读线程：阻塞读 socket，切行后把每行投递到会话线程；
- * - 会话线程（单线程调度器）：所有协议状态都只在这里读写（握手、图标缓存、已发送 key、status 节流）；
+ * - 会话线程（单线程调度器）：所有协议状态都只在这里读写（握手、图标缓存、已发送 key、status / watch 节流）；
  * - 写线程：从队列取出编码好的行写入 socket，避免调用方被慢速链路阻塞。
  */
 class Session(
@@ -38,6 +39,7 @@ class Session(
     /** 握手前用来显示的名字（蓝牙设备名或地址）。 */
     val remoteLabel: String,
     private val statusProvider: () -> PhoneStatus,
+    private val watchProvider: () -> WatchStatus,
     private val helloProvider: () -> PhoneHello,
     private val callback: Callback,
 ) {
@@ -65,6 +67,8 @@ class Session(
     private val sentKeys = HashSet<String>()
     private val throttle = StatusThrottle()
     private var lastStatus: PhoneStatus? = null
+    private val watchThrottle = StatusThrottle()
+    private var lastWatch: WatchStatus? = null
 
     fun start() {
         Thread(::readLoop, "vf-read-$id").start()
@@ -89,6 +93,20 @@ class Session(
             is StatusThrottle.Decision.Schedule -> schedule(d.delayMs) {
                 throttle.onTimerFired()
                 if (statusProvider() != lastStatus) sendStatus()
+            }
+            StatusThrottle.Decision.AlreadyScheduled -> Unit
+        }
+    }
+
+    /** 手表状态变化（§4.8）：与 status 相同的节流，最多每秒一条。 */
+    fun onWatchChanged() = post {
+        if (!handshaken) return@post
+        if (watchProvider() == lastWatch) return@post
+        when (val d = watchThrottle.onChange(now())) {
+            StatusThrottle.Decision.SendNow -> sendWatch()
+            is StatusThrottle.Decision.Schedule -> schedule(d.delayMs) {
+                watchThrottle.onTimerFired()
+                if (watchProvider() != lastWatch) sendWatch()
             }
             StatusThrottle.Decision.AlreadyScheduled -> Unit
         }
@@ -158,6 +176,7 @@ class Session(
         when (msg) {
             Incoming.Ping -> send(MessageCodec.encodePong())
             Incoming.StatusGet -> sendStatus()
+            Incoming.WatchGet -> sendWatch()
             is Incoming.Dismiss -> NotifListener.dismiss(msg.key)
             is Incoming.Unknown, is Incoming.Hello -> Unit // 未知类型忽略
         }
@@ -177,6 +196,7 @@ class Session(
 
         send(MessageCodec.encodeHello(helloProvider()))
         sendStatus()
+        sendWatch()
         sendSnapshot()
         EventLog.add(if (again) "电脑 $name 重新握手" else "已与 $name 握手（${msg.app ?: "未知版本"}）")
         callback.onHandshake(this, name)
@@ -187,6 +207,13 @@ class Session(
         send(MessageCodec.encodeStatus(s))
         lastStatus = s
         throttle.onSent(now())
+    }
+
+    private fun sendWatch() {
+        val w = watchProvider()
+        send(MessageCodec.encodeWatch(w))
+        lastWatch = w
+        watchThrottle.onSent(now())
     }
 
     private fun sendSnapshot() {

@@ -16,6 +16,7 @@ object Protocol {
 
     const val FEATURE_STATUS = "status"
     const val FEATURE_NOTIFY = "notify"
+    const val FEATURE_WATCH = "watch"
 }
 
 /** 手机状态（§4.2）。signal/network/carrier 可空。 */
@@ -26,6 +27,25 @@ data class PhoneStatus(
     val network: String?,
     val carrier: String?,
 )
+
+/**
+ * 手表状态（§4.8）。[name] 为 null 表示没有选定手表，此时其余字段不发送。
+ * battery / hr / hrTime 可空：没有标准服务、尚未读到或未连接。
+ */
+data class WatchStatus(
+    val name: String?,
+    val connected: Boolean = false,
+    val battery: Int? = null,
+    val hr: Int? = null,
+    /** hr 的测量（收到）时间，Unix 毫秒。 */
+    val hrTime: Long? = null,
+    /** 手表蓝牙地址（大写 XX:XX:…），电脑用来在手机不持有手表时直连；未知为 null，不发送。 */
+    val address: String? = null,
+) {
+    companion object {
+        val NONE = WatchStatus(name = null)
+    }
+}
 
 data class PhoneHello(
     val name: String,
@@ -52,6 +72,7 @@ data class OutgoingNotification(
 sealed class Incoming {
     data class Hello(val version: Int, val role: String?, val name: String?, val app: String?) : Incoming()
     data object StatusGet : Incoming()
+    data object WatchGet : Incoming()
     data object Ping : Incoming()
     data class Dismiss(val key: String) : Incoming()
     data class Unknown(val type: String) : Incoming()
@@ -78,6 +99,19 @@ object MessageCodec {
         .put("network", s.network ?: JSONObject.NULL)
         .put("carrier", s.carrier ?: JSONObject.NULL)
         .toString()
+
+    /** §4.8：没有选定手表时只发 `{"t":"watch","name":null}`；其余可空字段发 JSON null。 */
+    fun encodeWatch(w: WatchStatus): String {
+        val o = JSONObject().put("t", "watch")
+        if (w.name == null) return o.put("name", JSONObject.NULL).toString()
+        o.put("name", w.name)
+        if (w.address != null) o.put("address", w.address.uppercase())
+        return o.put("connected", w.connected)
+            .put("battery", w.battery?.coerceIn(0, 100) ?: JSONObject.NULL)
+            .put("hr", w.hr ?: JSONObject.NULL)
+            .put("hrTime", w.hrTime ?: JSONObject.NULL)
+            .toString()
+    }
 
     fun encodeNotifPosted(n: OutgoingNotification): String {
         val o = JSONObject()
@@ -129,6 +163,7 @@ object MessageCodec {
                 )
             }
             "status.get" -> Incoming.StatusGet
+            "watch.get" -> Incoming.WatchGet
             "ping" -> Incoming.Ping
             "notif.dismiss" -> {
                 val key = obj.opt("key") as? String ?: return null

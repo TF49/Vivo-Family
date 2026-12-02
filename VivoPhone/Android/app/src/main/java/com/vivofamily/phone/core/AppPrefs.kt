@@ -18,6 +18,7 @@ object AppPrefs {
     private const val KEY_SYNC = "sync_notifications"
     private const val KEY_DISABLED = "disabled_packages"
     private const val KEY_SEEN = "seen_apps_json"
+    private const val KEY_WATCH = "watch_address"
 
     private lateinit var sp: SharedPreferences
 
@@ -30,6 +31,13 @@ object AppPrefs {
     private val _seen = MutableStateFlow<List<SeenApp>>(emptyList())
     val seenApps: StateFlow<List<SeenApp>> = _seen.asStateFlow()
 
+    /**
+     * 选定的手表地址：null 表示没选过（只有一个候选时自动使用），
+     * [com.vivofamily.phone.protocol.WatchSelection.NO_WATCH] 表示不使用手表。
+     */
+    private val _watchAddress = MutableStateFlow<String?>(null)
+    val watchAddress: StateFlow<String?> = _watchAddress.asStateFlow()
+
     /** 主开关变化监听（会话用来在重新打开时补发快照）。 */
     @Volatile
     var onSyncToggled: ((Boolean) -> Unit)? = null
@@ -41,6 +49,7 @@ object AppPrefs {
         _syncEnabled.value = sp.getBoolean(KEY_SYNC, true)
         _disabled.value = sp.getStringSet(KEY_DISABLED, emptySet())!!.toSet()
         _seen.value = parseSeen(sp.getString(KEY_SEEN, null))
+        _watchAddress.value = sp.getString(KEY_WATCH, null)
     }
 
     fun setSyncEnabled(enabled: Boolean) {
@@ -48,6 +57,12 @@ object AppPrefs {
         _syncEnabled.value = enabled
         sp.edit().putBoolean(KEY_SYNC, enabled).apply()
         onSyncToggled?.invoke(enabled)
+    }
+
+    fun setWatchAddress(address: String?) {
+        if (_watchAddress.value == address) return
+        _watchAddress.value = address
+        sp.edit().apply { if (address == null) remove(KEY_WATCH) else putString(KEY_WATCH, address) }.apply()
     }
 
     @Synchronized

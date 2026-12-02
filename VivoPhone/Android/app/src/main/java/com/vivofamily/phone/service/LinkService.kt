@@ -32,10 +32,12 @@ import com.vivofamily.phone.core.PhoneHub
 import com.vivofamily.phone.protocol.PhoneHello
 import com.vivofamily.phone.protocol.Protocol
 import com.vivofamily.phone.ui.MainActivity
+import com.vivofamily.phone.watch.WatchLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.UUID
@@ -57,6 +59,7 @@ class LinkService : Service(), Session.Callback {
 
     private var acceptThread: Thread? = null
     private lateinit var statusMonitor: StatusMonitor
+    private lateinit var watchLink: WatchLink
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val btReceiver = object : BroadcastReceiver() {
@@ -66,10 +69,12 @@ class LinkService : Service(), Session.Callback {
                     EventLog.add("蓝牙已关闭")
                     closeServer()
                     session?.close("蓝牙已关闭")
+                    if (::watchLink.isInitialized) watchLink.refresh()
                     wake()
                 }
                 BluetoothAdapter.STATE_ON -> {
                     EventLog.add("蓝牙已打开，重新开始监听")
+                    if (::watchLink.isInitialized) watchLink.refresh()
                     wake()
                 }
             }
@@ -92,9 +97,22 @@ class LinkService : Service(), Session.Callback {
         statusMonitor = StatusMonitor(this) { session?.onStatusChanged() }
         statusMonitor.start()
         AppPrefs.onSyncToggled = { enabled -> session?.onSyncToggled(enabled) }
+        watchLink = WatchLink(this)
+        watchLink.start()
 
         scope.launch {
-            PhoneHub.linkState.collect { updateNotification(it) }
+            PhoneHub.linkState.collect {
+                updateNotification(it)
+                // 只在有电脑连接时订阅手表心率。
+                watchLink.setPcConnected(it is LinkState.Connected)
+            }
+        }
+        scope.launch {
+            PhoneHub.watchStatus.collect { session?.onWatchChanged() }
+        }
+        scope.launch {
+            // 在界面里换了手表（或选了不使用手表）。
+            AppPrefs.watchAddress.drop(1).collect { watchLink.refresh() }
         }
 
         running = true
@@ -118,6 +136,7 @@ class LinkService : Service(), Session.Callback {
             }
             ACTION_REFRESH -> {
                 if (::statusMonitor.isInitialized) statusMonitor.refresh()
+                if (::watchLink.isInitialized) watchLink.refresh()
                 NotifListener.requestRebindIfNeeded(this)
             }
             else -> NotifListener.requestRebindIfNeeded(this)
@@ -136,6 +155,7 @@ class LinkService : Service(), Session.Callback {
         } catch (_: IllegalArgumentException) {
         }
         if (::statusMonitor.isInitialized) statusMonitor.stop()
+        if (::watchLink.isInitialized) watchLink.stop()
         AppPrefs.onSyncToggled = null
         PhoneHub.notifSink = null
         scope.cancel()
@@ -200,7 +220,7 @@ class LinkService : Service(), Session.Callback {
             null
         } ?: device?.address ?: "未知设备"
 
-        val s = Session(this, socket, label, statusMonitor::current, ::buildHello, this)
+        val s = Session(this, socket, label, statusMonitor::current, { PhoneHub.watchStatus.value }, ::buildHello, this)
         val old = session
         session = s
         PhoneHub.notifSink = { s.onNotifEvent(it) }
@@ -280,6 +300,7 @@ class LinkService : Service(), Session.Callback {
         val features = buildList {
             add(Protocol.FEATURE_STATUS)
             if (NotifListener.isAccessGranted(this@LinkService)) add(Protocol.FEATURE_NOTIFY)
+            add(Protocol.FEATURE_WATCH)
         }
         return PhoneHello(name = name, model = Build.MODEL, app = "VivoPhone ${BuildConfig.VERSION_NAME}", features = features)
     }

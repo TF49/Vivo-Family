@@ -1,13 +1,17 @@
 package com.vivofamily.phone.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,6 +43,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +58,14 @@ import com.vivofamily.phone.core.AppPrefs
 import com.vivofamily.phone.core.EventLog
 import com.vivofamily.phone.core.LinkState
 import com.vivofamily.phone.core.PhoneHub
+import com.vivofamily.phone.core.WatchDetail
+import com.vivofamily.phone.protocol.WatchCandidate
+import com.vivofamily.phone.protocol.WatchChoice
+import com.vivofamily.phone.protocol.WatchSelection
+import com.vivofamily.phone.protocol.WatchStatus
+import com.vivofamily.phone.protocol.relativeTimeText
 import com.vivofamily.phone.service.LinkService
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -107,6 +122,9 @@ private fun MainScreen(checks: Checks, onChecksMayHaveChanged: () -> Unit) {
     val disabled by AppPrefs.disabledPackages.collectAsState()
     val seenApps by AppPrefs.seenApps.collectAsState()
     val log by EventLog.entries.collectAsState()
+    val watch by PhoneHub.watchStatus.collectAsState()
+    val watchDetail by PhoneHub.watchDetail.collectAsState()
+    val savedWatch by AppPrefs.watchAddress.collectAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -132,13 +150,15 @@ private fun MainScreen(checks: Checks, onChecksMayHaveChanged: () -> Unit) {
             item {
                 Text("Vivo Family", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "把手机的电量、信号和通知同步到电脑上的 VivoPods。",
+                    "把手机的电量、信号、通知和手表状态同步到电脑上的 VivoPods。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             item { StatusCard(linkState) }
+
+            item { WatchCard(watch, watchDetail, savedWatch) }
 
             item {
                 Section("授权清单") {
@@ -287,6 +307,136 @@ private fun StatusCard(state: LinkState) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WatchCard(status: WatchStatus, detail: WatchDetail, savedAddress: String?) {
+    val context = LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    var showAll by remember { mutableStateOf(false) }
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val choice = detail.choice
+    val needsPick = choice is WatchChoice.NeedsPick
+    val name = status.name
+
+    Section("手表") {
+        when {
+            detail.problem != null -> Text("${detail.problem}，暂时无法连接手表", style = MaterialTheme.typography.bodyMedium)
+            name != null -> {
+                Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (status.connected) "已连接（与 vivo 健康共用蓝牙连接）" else "未连接（手表在附近并连着 vivo 健康时会自动连上）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (status.connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            choice == WatchChoice.Disabled -> Text("未使用手表", style = MaterialTheme.typography.bodyMedium)
+            choice is WatchChoice.NeedsPick && choice.candidates.isEmpty() -> Text(
+                "没有找到名字含 WATCH 的已配对设备。请先用 vivo 健康连接手表，或显示全部设备后手动选择。",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            choice is WatchChoice.NeedsPick -> Text(
+                "找到 ${choice.candidates.size} 块手表，请选择要使用的一块",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            else -> Text("正在读取已配对设备…", style = MaterialTheme.typography.bodyMedium)
+        }
+
+        if (name != null && detail.problem == null) {
+            val battery = when {
+                status.battery != null -> "${status.battery}%"
+                detail.hasBattery == false -> "无标准电池服务"
+                else -> "未知"
+            }
+            val hrTime = status.hrTime
+            val hr = when {
+                status.hr != null && hrTime != null -> "${status.hr} 次/分 · ${relativeTimeText(now, hrTime)}"
+                detail.hasHeartRate == false -> "无标准心率服务"
+                !status.connected || detail.hasHeartRate == null -> "未知"
+                !detail.hrSubscribed -> "电脑连接后开始订阅"
+                else -> "等待手表发送数据"
+            }
+            InfoRow("电量", battery)
+            InfoRow("心率", hr)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!needsPick) {
+                TextButton(onClick = { picking = !picking }) {
+                    Text(if (picking) "收起" else if (name != null) "更换手表" else "选择手表")
+                }
+            }
+            OutlinedButton(
+                enabled = detail.gattTable != null,
+                onClick = {
+                    val text = detail.gattTable ?: return@OutlinedButton
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("GATT 表", text))
+                    // Android 13 起系统自己会提示已复制。
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        Toast.makeText(context, "已复制 GATT 表", Toast.LENGTH_SHORT).show()
+                    }
+                },
+            ) { Text("复制 GATT 表") }
+        }
+
+        if (picking || needsPick) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            val list: List<WatchCandidate> = if (showAll) detail.devices else WatchSelection.candidates(detail.devices)
+            for (d in list) {
+                PickRow(d.label, d.address, selected = savedAddress.equals(d.address, ignoreCase = true)) {
+                    AppPrefs.setWatchAddress(d.address)
+                    picking = false
+                }
+            }
+            if (list.isEmpty()) {
+                Text(
+                    if (showAll) "没有已配对的蓝牙设备" else "没有名字含 WATCH 的设备",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            PickRow("自动选择", "只有一块手表时自动使用它", selected = savedAddress == null) {
+                AppPrefs.setWatchAddress(null)
+                picking = false
+            }
+            PickRow("不使用手表", "电脑上不显示手表", selected = savedAddress == WatchSelection.NO_WATCH) {
+                AppPrefs.setWatchAddress(WatchSelection.NO_WATCH)
+                picking = false
+            }
+            TextButton(onClick = { showAll = !showAll }) {
+                Text(if (showAll) "只显示手表" else "显示全部已配对设备")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun PickRow(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
