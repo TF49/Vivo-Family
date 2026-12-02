@@ -309,6 +309,17 @@ void PanelRow::PaintGlyph(QPainter &painter, const QRectF &circle) const
         painter.drawLine(QPointF{c.x() - 1.2, c.y() - 5}, QPointF{c.x() + 1.2, c.y() - 5});
         break;
     }
+    case Glyph::Watch: {
+        // A rounded face with the straps above and below it.
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(ink);
+        painter.drawRoundedRect(QRectF{c.x() - 3, c.y() - 8, 6, 4}, 1.2, 1.2);
+        painter.drawRoundedRect(QRectF{c.x() - 3, c.y() + 4, 6, 4}, 1.2, 1.2);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen{ink, 1.5});
+        painter.drawRoundedRect(QRectF{c.x() - 5, c.y() - 5, 10, 10}, 3, 3);
+        break;
+    }
     case Glyph::Add: {
         painter.setPen(QPen{ink, 1.8, Qt::SolidLine, Qt::RoundCap});
         painter.drawLine(QPointF{c.x() - 5, c.y()}, QPointF{c.x() + 5, c.y()});

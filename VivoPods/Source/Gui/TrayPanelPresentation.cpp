@@ -94,6 +94,7 @@ TrayPanelPresentation PresentTrayPanel(const TrayPanelInput &input)
     });
 
     result.phoneNotifications = input.phoneNotifications;
+    result.watch = PresentWatchRow(input.watch, input.nowMs);
     result.lowAudioLatency = input.lowAudioLatency;
     return result;
 }

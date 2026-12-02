@@ -18,6 +18,7 @@
 
 #include "Base.h"
 #include "PhonePresentation.h"
+#include "WatchPresentation.h"
 #include "../Core/Base.h"
 
 namespace Gui {
@@ -37,7 +38,10 @@ struct TrayPanelInput {
     uint64_t phoneAddress{0};
     QList<PairedPhone> pairedPhones;
     bool phoneNotifications{true};
+    WatchView watch;
     bool lowAudioLatency{false};
+    // Unix ms, which ages the watch's heart rate.
+    int64_t nowMs{0};
 };
 
 struct TrayPanelPresentation {
@@ -73,6 +77,9 @@ struct TrayPanelPresentation {
     // What expanding the phone row offers, ending with "Don't use a phone".
     std::vector<PhoneChoice> phoneChoices;
     bool phoneNotifications{false};
+
+    // The phone's watch, under the phone row; hidden when there is none.
+    WatchRowPresentation watch;
 
     bool lowAudioLatency{false};
 

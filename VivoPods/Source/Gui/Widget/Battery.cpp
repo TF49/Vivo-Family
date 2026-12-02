@@ -417,6 +417,28 @@ void Battery::drawRingGlyph(QPainter &painter, const QRectF &rect)
             painter.drawLine(QPointF{inset.left(), seam}, QPointF{inset.right(), seam});
             break;
         }
+        case Glyph::Watch: {
+            // The face, upright and rounded, with the straps going off above and below it.
+            const qreal faceWidth = side * 0.64;
+            const qreal faceHeight = side * 0.7;
+            const QRectF face{
+                box.center().x() - faceWidth / 2.0, box.center().y() - faceHeight / 2.0, faceWidth,
+                faceHeight};
+            const qreal strapWidth = faceWidth * 0.58;
+            const qreal strapLength = face.top() - box.top() + stroke;
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            for (const qreal top : {box.top(), face.bottom() - stroke}) {
+                painter.drawRoundedRect(
+                    QRectF{box.center().x() - strapWidth / 2.0, top, strapWidth, strapLength},
+                    stroke * 0.7, stroke * 0.7);
+            }
+            const QRectF inset = face.adjusted(stroke / 2, stroke / 2, -stroke / 2, -stroke / 2);
+            painter.setPen(QPen{color, stroke});
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(inset, inset.width() * 0.3, inset.width() * 0.3);
+            break;
+        }
         case Glyph::None:
             break;
         }

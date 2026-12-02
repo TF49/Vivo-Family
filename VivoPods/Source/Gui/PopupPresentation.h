@@ -18,6 +18,7 @@
 
 #include "MainWindowPresentation.h"
 #include "PhonePresentation.h"
+#include "WatchPresentation.h"
 
 namespace Gui {
 
@@ -37,6 +38,7 @@ constexpr int kBatteriesHeight = 96;
 constexpr int kNoiseHeight = 116;
 constexpr int kRoundControlHeight = 70;
 constexpr int kPhoneHeight = 60;
+constexpr int kWatchHeight = 60;
 // The earbuds picture (`Widget::DeviceScene::kSize`).
 constexpr int kSceneWidth = 280;
 constexpr int kSceneHeight = 120;
@@ -47,6 +49,8 @@ struct PopupLayoutInput {
     bool batteries{false};
     bool noise{false};
     bool phone{false};
+    // Through the phone, or this computer's own connection to it.
+    bool watch{false};
 
     bool operator==(const PopupLayoutInput &) const = default;
 };
@@ -62,6 +66,7 @@ struct PopupLayout {
     // Inside `noise`: the heading (or a hint in its place) and the round buttons.
     QRect noiseTitle, noiseControl;
     std::optional<QRect> phone;
+    std::optional<QRect> watch;
 
     // The module backgrounds, top to bottom.
     QList<QRect> Modules() const;
@@ -72,7 +77,8 @@ PopupLayout LayoutPopup(const PopupLayoutInput &input);
 int MaxPopupHeight();
 
 // What a ring of the batteries module belongs to.
-enum class DeviceGlyph { Phone, LeftEarbud, RightEarbud, Case };
+// In the order the rings are shown.
+enum class DeviceGlyph { Phone, Watch, LeftEarbud, RightEarbud, Case };
 
 struct DeviceRingPresentation {
     DeviceGlyph glyph{DeviceGlyph::Phone};
@@ -82,8 +88,8 @@ struct DeviceRingPresentation {
     bool operator==(const DeviceRingPresentation &) const = default;
 };
 
-// The rings of the batteries module, phone first, like the iOS Batteries widget.
-std::vector<DeviceRingPresentation>
-PresentDeviceRings(const MainWindowPresentation &earbuds, const PhoneView &phone);
+// The rings of the batteries module, phone and watch first, like the iOS Batteries widget.
+std::vector<DeviceRingPresentation> PresentDeviceRings(
+    const MainWindowPresentation &earbuds, const PhoneView &phone, const WatchView &watch);
 
 } // namespace Gui

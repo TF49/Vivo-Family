@@ -37,6 +37,10 @@ namespace Core::Phone {
 class Manager;
 }
 
+namespace Core::Watch {
+class Manager;
+}
+
 namespace Core::LowAudioLatency {
 class Controller;
 }
@@ -103,6 +107,7 @@ private:
     std::unique_ptr<Gui::MainWindow> _mainWindow;
     std::unique_ptr<Core::Buds::Manager> _budsManager;
     std::unique_ptr<Core::Phone::Manager> _phoneManager;
+    std::unique_ptr<Core::Watch::Manager> _watchManager;
     std::unique_ptr<Core::LowAudioLatency::Controller> _lowAudioLatencyController;
     std::unique_ptr<Core::AutoStart::Service> _autoStartService;
     std::optional<bool> _hasBoundDevices;
@@ -115,6 +120,9 @@ private:
 
     void ConnectBudsManager();
     void ConnectPhoneManager();
+    void ConnectWatchManager();
+    // Remembers which watch to connect to directly, and hands it to the watch manager.
+    void UseWatch(uint64_t address, const QString &name);
     void ConnectGuiComponents();
     void ListenForQuitRequest();
 

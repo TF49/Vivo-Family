@@ -39,6 +39,7 @@
 #include "Gui/Theme.h"
 #include "Core/Buds.h"
 #include "Core/Phone.h"
+#include "Core/Watch.h"
 #include "Core/AutoStart.h"
 #include "Core/Bluetooth.h"
 #include "Core/GlobalMedia.h"
@@ -245,6 +246,7 @@ bool ApdApplication::Prepare(int argc, char *argv[])
     _phoneManager = std::make_unique<Core::Phone::Manager>(
         this, &Core::Rfcomm::CreateChannel, Core::Phone::SessionTimings{}, QString{},
         &Core::Phone::WatchBluetoothLink);
+    _watchManager = std::make_unique<Core::Watch::Manager>(this);
 
     qRegisterMetaType<Core::Buds::State>("Core::Buds::State");
     qRegisterMetaType<Core::Buds::NoiseMode>("Core::Buds::NoiseMode");
@@ -252,6 +254,7 @@ bool ApdApplication::Prepare(int argc, char *argv[])
     ConnectGuiComponents();
     ConnectBudsManager();
     ConnectPhoneManager();
+    ConnectWatchManager();
 
     Core::Settings::SetApplyObserver(this);
 
@@ -334,8 +337,12 @@ void ApdApplication::ConnectPhoneManager()
     connect(
         manager, &Core::Phone::Manager::NotificationPosted, tray,
         &Gui::TrayIcon::ShowPhoneNotification);
-    // The tray keeps what is known about the phone; the popup shows the same.
+    // Forgotten by the tray when the phone disconnects.
+    connect(manager, &Core::Phone::Manager::WatchUpdated, tray, &Gui::TrayIcon::UpdateWatch);
+    // The tray keeps what is known about the phone and its watch; the popup shows the same.
     connect(tray, &Gui::TrayIcon::PhoneViewChanged, _mainWindow.get(), &Gui::MainWindow::UpdatePhone);
+    connect(
+        tray, &Gui::TrayIcon::WatchViewChanged, _mainWindow.get(), &Gui::MainWindow::UpdateWatch);
 
     connect(
         tray, &Gui::TrayIcon::PairedPhonesRefreshRequested, manager,
@@ -352,6 +359,63 @@ void ApdApplication::ConnectPhoneManager()
                 Core::Settings::ModifiableAccess()->phone_address = phones.front().address;
             }
         });
+}
+
+void ApdApplication::ConnectWatchManager()
+{
+    auto *watch = _watchManager.get();
+    auto *phone = _phoneManager.get();
+
+    connect(
+        watch, &Core::Watch::Manager::DirectUpdated, _trayIcon.get(),
+        &Gui::TrayIcon::UpdateDirectWatch);
+
+    // The phone comes first: while its app is connected this computer never connects to the
+    // watch, and once the phone reports a watch a direct connection is dropped at once.
+    connect(phone, &Core::Phone::Manager::Connected, watch, [watch] {
+        watch->SetPhoneLink(true, false);
+    });
+    connect(phone, &Core::Phone::Manager::Disconnected, watch, [watch] {
+        watch->SetPhoneLink(false, false);
+    });
+    connect(
+        phone, &Core::Phone::Manager::WatchUpdated, watch,
+        [this, watch](const Core::Phone::Watch &reported) {
+            // Only sent while the phone is connected.
+            watch->SetPhoneLink(true, reported.present);
+            // The phone names the watch by its address: the one to connect to when it can.
+            if (reported.present && reported.address.has_value()) {
+                UseWatch(*reported.address, reported.name);
+            }
+        });
+
+    connect(
+        watch, &Core::Watch::Manager::PairedWatchesChanged, this,
+        [this](const QList<Core::Watch::PairedDevice> &watches) {
+            const auto remembered = Core::Settings::GetCurrent().watch_address;
+            if (remembered != 0) {
+                for (const auto &paired : watches) {
+                    if (paired.address == remembered) {
+                        _watchManager->SetWatch(remembered, paired.name);
+                    }
+                }
+                return;
+            }
+            // Only when there is no doubt which watch it is.
+            if (const auto only = Core::Watch::PickPairedWatch(watches); only.has_value()) {
+                LOG(Info, "Use the only paired watch.");
+                UseWatch(only->address, only->name);
+            }
+        });
+}
+
+void ApdApplication::UseWatch(uint64_t address, const QString &name)
+{
+    if (Core::Settings::GetCurrent().watch_address != address) {
+        LOG(Info, "Remember the watch to connect to directly.");
+        Core::Settings::ModifiableAccess()->watch_address = address;
+    }
+    _watchManager->SetWatch(address, name);
 }
 
 void ApdApplication::ConnectGuiComponents()
@@ -396,6 +460,9 @@ int ApdApplication::Run()
 {
     _budsManager->Start();
     _phoneManager->RefreshPairedPhones();
+    _watchManager->SetWatch(Core::Settings::GetCurrent().watch_address);
+    // Names the remembered watch, or finds the only paired one when none is remembered yet.
+    _watchManager->RefreshPairedWatches();
     return exec();
 }
 

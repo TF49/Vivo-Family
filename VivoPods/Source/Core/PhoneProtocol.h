@@ -77,6 +77,25 @@ struct NotificationRemoved {
     bool operator==(const NotificationRemoved &rhs) const = default;
 };
 
+// The watch the phone is connected to (protocol.md 4.8). The phone sends the whole state each time.
+struct Watch {
+    // False when the phone has no watch chosen (`name` null): the watch is hidden.
+    bool present{false};
+    QString name;
+    // The watch's Bluetooth address; unknown when the phone left it out or sent it malformed. This
+    // computer remembers it to connect to the same watch itself while the phone does not hold it.
+    std::optional<uint64_t> address;
+    // Whether the phone's GATT client is connected to the watch.
+    bool connected{false};
+    // 0-100; unknown when the watch has no battery service, was not read yet or is away.
+    std::optional<int> battery;
+    // Beats per minute, and when they were measured (Unix ms).
+    std::optional<int> heartRate;
+    std::optional<int64_t> heartRateTime;
+
+    bool operator==(const Watch &rhs) const = default;
+};
+
 struct Ping {
     bool operator==(const Ping &) const = default;
 };
@@ -85,7 +104,7 @@ struct Pong {
     bool operator==(const Pong &) const = default;
 };
 
-using Message = std::variant<Hello, Status, Notification, NotificationRemoved, Ping, Pong>;
+using Message = std::variant<Hello, Status, Notification, NotificationRemoved, Watch, Ping, Pong>;
 
 // Splits the byte stream of the channel, which may split or join messages, into lines.
 class LineDecoder

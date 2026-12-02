@@ -24,11 +24,13 @@
 
 #include "../Core/Buds.h"
 #include "../Core/Phone.h"
+#include "../Core/WatchProtocol.h"
 #include "../Core/QuickConnect.h"
 #include "Base.h"
 #include "DeviceBinding.h"
 #include "MainWindowPresentation.h"
 #include "PhonePresentation.h"
+#include "WatchPresentation.h"
 #include "TrayActivation.h"
 #include "TrayPanel.h"
 #include "SettingsWindow.h"
@@ -62,6 +64,10 @@ public:
     void UpdatePhoneStatus(const Core::Phone::Status &status);
     void UpdatePairedPhones(const QList<Core::Phone::DeviceSummary> &phones);
     void ShowPhoneNotification(const Core::Phone::Notification &notification);
+    // What the connected phone reports about its watch.
+    void UpdateWatch(const Core::Phone::Watch &watch);
+    // What this computer's own connection to the watch knows (`Core::Watch::Manager`).
+    void UpdateDirectWatch(const Core::Watch::DirectState &state);
 
 Q_SIGNALS:
     void OnTrayIconBatteryChangedSafely(Core::Settings::TrayIconBatteryBehavior value);
@@ -73,6 +79,8 @@ Q_SIGNALS:
     void PairedPhonesRefreshRequested();
     // What is known about the bound phone changed; the popup shows it too.
     void PhoneViewChanged(const Gui::PhoneView &view);
+    // What is known about the watch changed; the popup shows it too.
+    void WatchViewChanged(const Gui::WatchView &view);
 
 private:
     struct IconRenderState {
@@ -96,6 +104,11 @@ private:
     QList<Core::Phone::DeviceSummary> _pairedPhones;
     uint64_t _phoneAddress{0};
     PhoneView _phone;
+    // What the phone reported, forgotten when it connects or disconnects.
+    Core::Phone::Watch _phoneWatch;
+    Core::Watch::DirectState _directWatch;
+    // The two merged (`MergeWatchView`): what is shown.
+    WatchView _watch;
     Core::Settings::TrayIconBatteryBehavior _trayIconBatteryBehavior{
         Core::Settings::TrayIconBatteryBehavior::Disable};
     Status _status{Status::Unavailable};
@@ -112,6 +125,8 @@ private:
     // Hands the panel what it shows now.
     void PublishPanel();
     QString BoundPhoneName() const;
+    // Merges what the phone and this computer know about the watch into `_watch`.
+    void RefreshWatch();
 
     static std::optional<QImage>
     GenerateIcon(int size, const std::optional<QString> &optText, bool low);

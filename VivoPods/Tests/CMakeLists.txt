@@ -67,7 +67,13 @@ target_link_libraries(PhoneTests PRIVATE apd_core apd_presentation Qt6::Test)
 target_include_directories(PhoneTests PRIVATE "${CMAKE_SOURCE_DIR}")
 add_test(NAME PhoneTests COMMAND PhoneTests)
 
-foreach(test_target BudsDomainTests QuickConnectTests PopupTests WatcherPolicyTests PhoneTests)
+# The direct watch connection, against a scripted watch, and the watch presentation.
+add_executable(WatchTests WatchTests.cpp)
+target_link_libraries(WatchTests PRIVATE apd_core apd_presentation Qt6::Test)
+target_include_directories(WatchTests PRIVATE "${CMAKE_SOURCE_DIR}")
+add_test(NAME WatchTests COMMAND WatchTests)
+
+foreach(test_target BudsDomainTests QuickConnectTests PopupTests WatcherPolicyTests PhoneTests WatchTests)
     add_custom_command(
         TARGET ${test_target}
         POST_BUILD

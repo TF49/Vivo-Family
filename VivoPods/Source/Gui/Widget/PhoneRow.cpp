@@ -17,9 +17,10 @@ namespace Gui::Widget {
 
 namespace {
 
-constexpr qreal kInset = 16;
+using DeviceRowPainting::kInset;
+using DeviceRowPainting::kTextLeft;
+
 constexpr QSizeF kGlyphSize{16, 26};
-constexpr qreal kTextLeft = kInset + 30;
 constexpr int kBars = 4;
 constexpr qreal kBarWidth = 3;
 constexpr qreal kBarGap = 2;
@@ -32,6 +33,45 @@ QColor WithAlpha(QColor color, qreal alpha)
 }
 
 } // namespace
+
+void DeviceRowPainting::PaintConnectionDot(QPainter &painter, const QPointF &center, bool connected)
+{
+    const auto &colors = Theme::Manager::Instance().Colors();
+    const QColor green = colors.dark ? QColor{"#30D158"} : QColor{"#248A3D"};
+    painter.save();
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(connected ? green : WithAlpha(colors.mainTextSecondary, 0.7));
+    painter.drawEllipse(center, 4, 4);
+    painter.restore();
+}
+
+void DeviceRowPainting::PaintNameAndDetail(
+    QPainter &painter, const QWidget &row, qreal textRight, const QString &name,
+    const QString &detail)
+{
+    const auto &colors = Theme::Manager::Instance().Colors();
+    const qreal centerY = row.height() / 2.0;
+    const qreal textWidth = (std::max)(textRight - kTextLeft, 20.0);
+
+    painter.save();
+    auto nameFont = row.font();
+    nameFont.setPointSizeF(10);
+    nameFont.setWeight(QFont::DemiBold);
+    painter.setFont(nameFont);
+    painter.setPen(colors.mainText);
+    painter.drawText(
+        QRectF{kTextLeft, centerY - 20, textWidth, 20}, Qt::AlignLeft | Qt::AlignVCenter,
+        QFontMetricsF{nameFont}.elidedText(name, Qt::ElideRight, textWidth));
+
+    auto detailFont = row.font();
+    detailFont.setPointSizeF(8.5);
+    painter.setFont(detailFont);
+    painter.setPen(colors.mainTextSecondary);
+    painter.drawText(
+        QRectF{kTextLeft, centerY + 1, textWidth, 18}, Qt::AlignLeft | Qt::AlignVCenter,
+        QFontMetricsF{detailFont}.elidedText(detail, Qt::ElideRight, textWidth));
+    painter.restore();
+}
 
 PhoneRow::PhoneRow(QWidget *parent) : QWidget{parent}
 {
@@ -56,7 +96,6 @@ void PhoneRow::paintEvent(QPaintEvent *event)
     }
 
     const auto &colors = Theme::Manager::Instance().Colors();
-    const QColor green = colors.dark ? QColor{"#30D158"} : QColor{"#248A3D"};
     const qreal centerY = height() / 2.0;
 
     QPainter painter{this};
@@ -73,9 +112,8 @@ void PhoneRow::paintEvent(QPaintEvent *event)
         QPointF{glyph.center().x() - 2.5, glyph.top() + 4},
         QPointF{glyph.center().x() + 2.5, glyph.top() + 4});
 
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(_presentation.connected ? green : WithAlpha(colors.mainTextSecondary, 0.7));
-    painter.drawEllipse(QPointF{glyph.right() - 1, glyph.bottom() - 1}, 4, 4);
+    DeviceRowPainting::PaintConnectionDot(
+        painter, QPointF{glyph.right() - 1, glyph.bottom() - 1}, _presentation.connected);
 
     // Signal bars with the network after them, like the iPhone's status bar.
     qreal textRight = width() - kInset;
@@ -90,6 +128,7 @@ void PhoneRow::paintEvent(QPaintEvent *event)
         const qreal barsLeft =
             width() - kInset - networkWidth - (networkWidth > 0.0 ? 5.0 : 0.0) - barsWidth;
         const qreal baseline = centerY + 6;
+        painter.setPen(Qt::NoPen);
         for (int i = 0; i < kBars; ++i) {
             const qreal barHeight = 4 + i * kBarStep;
             const bool lit = i < *_presentation.signal;
@@ -109,23 +148,8 @@ void PhoneRow::paintEvent(QPaintEvent *event)
     }
 
     // Name over how it is connected.
-    const qreal textWidth = (std::max)(textRight - kTextLeft, 20.0);
-    auto nameFont = this->font();
-    nameFont.setPointSizeF(10);
-    nameFont.setWeight(QFont::DemiBold);
-    painter.setFont(nameFont);
-    painter.setPen(colors.mainText);
-    painter.drawText(
-        QRectF{kTextLeft, centerY - 20, textWidth, 20}, Qt::AlignLeft | Qt::AlignVCenter,
-        QFontMetricsF{nameFont}.elidedText(_presentation.name, Qt::ElideRight, textWidth));
-
-    auto detailFont = this->font();
-    detailFont.setPointSizeF(8.5);
-    painter.setFont(detailFont);
-    painter.setPen(colors.mainTextSecondary);
-    painter.drawText(
-        QRectF{kTextLeft, centerY + 1, textWidth, 18}, Qt::AlignLeft | Qt::AlignVCenter,
-        QFontMetricsF{detailFont}.elidedText(_presentation.detail, Qt::ElideRight, textWidth));
+    DeviceRowPainting::PaintNameAndDetail(
+        painter, *this, textRight, _presentation.name, _presentation.detail);
 }
 
 } // namespace Gui::Widget

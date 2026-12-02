@@ -18,7 +18,7 @@ using namespace PopupMetrics;
 QList<QRect> PopupLayout::Modules() const
 {
     QList<QRect> modules{earbuds};
-    for (const auto &module : {batteries, noise, phone}) {
+    for (const auto &module : {batteries, noise, phone, watch}) {
         if (module.has_value()) {
             modules.append(*module);
         }
@@ -64,6 +64,9 @@ PopupLayout LayoutPopup(const PopupLayoutInput &input)
     if (input.phone) {
         layout.phone = stack(kPhoneHeight);
     }
+    if (input.watch) {
+        layout.watch = stack(kWatchHeight);
+    }
     layout.cardHeight = top - kGap + kPadding;
     return layout;
 }
@@ -71,12 +74,13 @@ PopupLayout LayoutPopup(const PopupLayoutInput &input)
 int MaxPopupHeight()
 {
     int tallest = 0;
-    for (int bits = 0; bits < 16; ++bits) {
+    for (int bits = 0; bits < 32; ++bits) {
         const PopupLayoutInput input{
             .bindButton = (bits & 1) != 0,
             .batteries = (bits & 2) != 0,
             .noise = (bits & 4) != 0,
             .phone = (bits & 8) != 0,
+            .watch = (bits & 16) != 0,
         };
         // The bind button is there only without earbuds, and noise control only with them.
         if (input.bindButton && input.noise) {
@@ -87,8 +91,8 @@ int MaxPopupHeight()
     return tallest;
 }
 
-std::vector<DeviceRingPresentation>
-PresentDeviceRings(const MainWindowPresentation &earbuds, const PhoneView &phone)
+std::vector<DeviceRingPresentation> PresentDeviceRings(
+    const MainWindowPresentation &earbuds, const PhoneView &phone, const WatchView &watch)
 {
     std::vector<DeviceRingPresentation> rings;
 
@@ -100,6 +104,11 @@ PresentDeviceRings(const MainWindowPresentation &earbuds, const PhoneView &phone
             .value = static_cast<uint32_t>(*phone.status->battery),
             .charging = phone.status->charging,
         });
+    }
+
+    // The watch does not tell whether it is charging.
+    if (const auto battery = WatchBattery(watch); battery.has_value()) {
+        rings.push_back({.glyph = DeviceGlyph::Watch, .value = static_cast<uint32_t>(*battery)});
     }
 
     if (earbuds.deviceModel.has_value()) {

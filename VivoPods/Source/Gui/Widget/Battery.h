@@ -85,6 +85,7 @@ public:
         LeftEarbud,
         RightEarbud,
         Case,
+        Watch,
     };
     Q_ENUM(Glyph)
 

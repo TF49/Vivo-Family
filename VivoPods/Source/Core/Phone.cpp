@@ -41,6 +41,7 @@ Manager::Manager(
 {
     qRegisterMetaType<Core::Phone::Status>("Core::Phone::Status");
     qRegisterMetaType<Core::Phone::Notification>("Core::Phone::Notification");
+    qRegisterMetaType<Core::Phone::Watch>("Core::Phone::Watch");
     qRegisterMetaType<QList<Core::Phone::DeviceSummary>>("QList<Core::Phone::DeviceSummary>");
 }
 
@@ -294,6 +295,9 @@ Manager::ConnectionEnd Manager::RunConnection(
                     // Qualified: the signal of the same name hides the type in here.
                     else if constexpr (std::is_same_v<T, ::Core::Phone::NotificationRemoved>) {
                         emit NotificationRemoved(value.key);
+                    }
+                    else if constexpr (std::is_same_v<T, Watch>) {
+                        emit WatchUpdated(value);
                     }
                     else if constexpr (std::is_same_v<T, Ping>) {
                         send(EncodePong());

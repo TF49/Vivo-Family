@@ -29,6 +29,7 @@
 #include "Source/Gui/Widget/PhoneRow.h"
 #include "Source/Gui/Widget/PopupReveal.h"
 #include "Source/Gui/Widget/SegmentedControl.h"
+#include "Source/Gui/Widget/WatchRow.h"
 
 namespace {
 
@@ -78,6 +79,19 @@ Gui::PhoneView ConnectedPhone()
     };
 }
 
+// A watch read a minute ago: battery and heart rate known.
+Gui::WatchView ConnectedWatch()
+{
+    return {
+        .present = true,
+        .connected = true,
+        .name = "vivo WATCH GT2",
+        .battery = 80,
+        .heartRate = 72,
+        .heartRateTime = QDateTime::currentMSecsSinceEpoch() - 60'000,
+    };
+}
+
 Gui::TrayPanelInput PanelInput()
 {
     return {
@@ -92,6 +106,8 @@ Gui::TrayPanelInput PanelInput()
         .phoneAddress = 7,
         .pairedPhones = {{.address = 7, .name = "vivo S19 Pro"}},
         .phoneNotifications = true,
+        .watch = ConnectedWatch(),
+        .nowMs = QDateTime::currentMSecsSinceEpoch(),
     };
 }
 
@@ -131,6 +147,7 @@ private Q_SLOTS:
     void DimsADisabledPillNeutrally();
     void OutlinesTheCard();
     void FitsTheCardToItsContent();
+    void ShowsTheWatchUnderThePhone();
     void DrainsTheSceneWhileDisconnected();
     void FillsTheGaugesAsTheCardOpens();
     void LaysOutTheOpenPopupAsStatesArrive();
@@ -294,6 +311,18 @@ void PopupTests::RendersPreviews()
              w.Available();
              w.Bind();
              w.UpdatePhone({.bound = true, .name = "vivo S19 Pro"});
+         }},
+        {"worn-with-phone-and-watch",
+         [](Gui::MainWindow &w) {
+             w.UpdateState(MakeState(true, false, false, true, NoiseMode::NoiseCancelling));
+             w.UpdatePhone(ConnectedPhone());
+             w.UpdateWatch(ConnectedWatch());
+         }},
+        {"watch-away",
+         [](Gui::MainWindow &w) {
+             w.UpdateState(InCase(NoiseMode::Off));
+             w.UpdatePhone(ConnectedPhone());
+             w.UpdateWatch({.present = true, .name = "vivo WATCH GT2"});
          }},
     };
 
@@ -651,18 +680,21 @@ void PopupTests::FitsTheCardToItsContent()
     // The card sits on the window's bottom edge.
     QCOMPARE(window.CardGeometry().bottom(), window.geometry().bottom());
 
-    // A bound phone adds its module, filling the window at the tallest.
+    // A bound phone adds its module; only its watch takes the card to the window's height.
     auto *row = window.findChild<Gui::Widget::PhoneRow *>();
     QVERIFY(row != nullptr);
     QVERIFY(!row->Presentation().visible);
     window.UpdatePhone({.bound = true, .name = "vivo S19 Pro"});
     QVERIFY(row->Presentation().visible);
-    QCOMPARE(cardHeight(), window.height());
+    const int withPhone = cardHeight();
+    QCOMPARE(withPhone, full + Gui::PopupMetrics::kPhoneHeight + Gui::PopupMetrics::kGap);
+    QCOMPARE(
+        withPhone + Gui::PopupMetrics::kWatchHeight + Gui::PopupMetrics::kGap, window.height());
     QCOMPARE(row->height(), Gui::PopupMetrics::kPhoneHeight);
     // Its battery joins the rings, phone first; the card does not grow for it.
     window.UpdatePhone(ConnectedPhone());
     QVERIFY(row->Presentation().connected);
-    QCOMPARE(cardHeight(), window.height());
+    QCOMPARE(cardHeight(), withPhone);
     auto *phoneRing = window.findChildren<Gui::Widget::Battery *>().front();
     QCOMPARE(phoneRing->getGlyph(), Gui::Widget::Battery::Glyph::Phone);
     QVERIFY(!phoneRing->isHidden());
@@ -670,6 +702,90 @@ void PopupTests::FitsTheCardToItsContent()
 
     window.UpdatePhone({});
     QCOMPARE(cardHeight(), full);
+}
+
+void PopupTests::ShowsTheWatchUnderThePhone()
+{
+    Gui::MainWindow window;
+    const auto cardHeight = [&] { return window.CardGeometry().height(); };
+    // One earbud charging in the case: every ring there is, the widest labels.
+    window.UpdateState(MakeState(true, false, false, true, NoiseMode::Off));
+    window.UpdatePhone(ConnectedPhone());
+    const int withPhone = cardHeight();
+
+    auto *phoneRow = window.findChild<Gui::Widget::PhoneRow *>();
+    auto *watchRow = window.findChild<Gui::Widget::WatchRow *>();
+    auto *clock = window.findChild<QTimer *>("watchClock");
+    QVERIFY(watchRow != nullptr && clock != nullptr);
+    QVERIFY(!watchRow->Presentation().visible);
+    QVERIFY(watchRow->isHidden());
+    QVERIFY(!clock->isActive());
+
+    // The watch fills the window at the tallest, its module right under the phone's.
+    window.UpdateWatch(ConnectedWatch());
+    QCOMPARE(cardHeight(), window.height());
+    QVERIFY(!watchRow->isHidden());
+    QCOMPARE(watchRow->height(), Gui::PopupMetrics::kWatchHeight);
+    QCOMPARE(watchRow->y(), phoneRow->geometry().bottom() + 1 + Gui::PopupMetrics::kGap);
+    const auto row = watchRow->Presentation();
+    QCOMPARE(row.name, QString{"vivo WATCH GT2"});
+    QVERIFY(row.detail.endsWith("80%"));
+    QVERIFY(row.heartRate.contains("72"));
+    // The heart rate ages while it is shown.
+    QVERIFY(clock->isActive());
+
+    // Its ring sits second, after the phone's; five rings fit side by side in the module.
+    std::vector<Gui::Widget::Battery *> rings;
+    for (auto *battery : window.findChildren<Gui::Widget::Battery *>()) {
+        if (!battery->isHidden()) {
+            rings.push_back(battery);
+        }
+    }
+    QCOMPARE(rings.size(), size_t{5});
+    std::sort(rings.begin(), rings.end(), [](auto *a, auto *b) { return a->x() < b->x(); });
+    QCOMPARE(rings[0]->getGlyph(), Gui::Widget::Battery::Glyph::Phone);
+    QCOMPARE(rings[1]->getGlyph(), Gui::Widget::Battery::Glyph::Watch);
+    QCOMPARE(rings[1]->getValue(), Gui::Widget::Battery::ValueType{80});
+    const QRect module{
+        Gui::PopupMetrics::kPadding, 0, Gui::PopupMetrics::kWidth - Gui::PopupMetrics::kPadding * 2,
+        1};
+    QVERIFY(rings.front()->x() >= module.left());
+    QVERIFY(rings.back()->geometry().right() <= module.right());
+    for (size_t i = 1; i < rings.size(); ++i) {
+        QVERIFY2(
+            rings[i - 1]->geometry().right() < rings[i]->x(),
+            qPrintable(QString{"ring %1 overlaps the next"}.arg(i - 1)));
+    }
+
+    // A reading too old is not shown, and nothing is left to age.
+    auto old = ConnectedWatch();
+    old.heartRateTime = QDateTime::currentMSecsSinceEpoch() - 11 * 60'000;
+    window.UpdateWatch(old);
+    QVERIFY(watchRow->Presentation().heartRate.isEmpty());
+    QVERIFY(!clock->isActive());
+
+    // Away from the phone, the watch keeps its module and loses its ring.
+    window.UpdateWatch({.present = true, .name = "vivo WATCH GT2"});
+    QCOMPARE(cardHeight(), window.height());
+    QCOMPARE(watchRow->Presentation().detail, QString{"未连接"});
+    QVERIFY(rings[1]->isHidden());
+
+    // Forgotten with the phone.
+    window.UpdateWatch({});
+    QCOMPARE(cardHeight(), withPhone);
+    QVERIFY(!watchRow->Presentation().visible);
+
+    // Connected directly, without a phone: the watch has its module all the same.
+    window.UpdatePhone({});
+    const int withoutPhone = cardHeight();
+    auto direct = ConnectedWatch();
+    direct.source = Gui::WatchSource::Direct;
+    window.UpdateWatch(direct);
+    QVERIFY(!watchRow->isHidden());
+    QCOMPARE(
+        cardHeight(), withoutPhone + Gui::PopupMetrics::kWatchHeight + Gui::PopupMetrics::kGap);
+    QCOMPARE(watchRow->Presentation().detail, QString{"直连 · 80%"});
+    QVERIFY(!rings[1]->isHidden());
 }
 
 void PopupTests::DrainsTheSceneWhileDisconnected()
@@ -899,12 +1015,19 @@ void PopupTests::PresentsTheTrayPanel()
     QVERIFY(panel.phoneChoices[0].selected);
     QCOMPARE(panel.phoneChoices[1].address, uint64_t{0});
     QVERIFY(!panel.phoneChoices[1].selected);
+    // The watch under the phone, with its heart rate.
+    QVERIFY(panel.watch.visible);
+    QCOMPARE(panel.watch.name, QString{"vivo WATCH GT2"});
+    QCOMPARE(panel.watch.detail, QString{"经手机 · 80%"});
+    QCOMPARE(panel.watch.heartRate, QString{"♥ 72 · 1 分钟前"});
 
     // In the case, noise control waits for an earbud; without a phone, the row offers one.
     input.budsState = InCase(NoiseMode::Off);
     input.phone = {};
     input.phoneAddress = 0;
+    input.watch = {};
     const auto idle = Gui::PresentTrayPanel(input);
+    QVERIFY(!idle.watch.visible);
     QVERIFY(idle.noiseMode.has_value());
     QVERIFY(!idle.noiseEnabled);
     QVERIFY(!idle.phone.visible);
@@ -935,6 +1058,13 @@ void PopupTests::DrivesTheTrayPanel()
     QVERIFY(row("earbuds:1")->isEnabled());
     QVERIFY(row("earbuds:1")->HasCheckMark());
     QVERIFY(!row("earbuds:2")->isEnabled());
+
+    // The phone's watch shows under the phone row, to look at only. (In zh_CN, as installed.)
+    QVERIFY(row("watch") != nullptr);
+    QCOMPARE(row("watch")->Title(), QString{"vivo WATCH GT2"});
+    QCOMPARE(row("watch")->Detail(), QString{"经手机 · 80%"});
+    QVERIFY(row("watch")->testAttribute(Qt::WA_TransparentForMouseEvents));
+    QVERIFY(row("watch")->y() > row("phone")->y());
 
     // Noise control right in the panel.
     QSignalSpy noise{&panel, &Gui::TrayPanel::NoiseModeRequested};

@@ -110,7 +110,9 @@ void SetRepository(std::unique_ptr<Repository> repository);
         Impl::Sensitive{})                                                                         \
     callback(bool, phone_auto_bind, {true})                                                        \
     callback(bool, phone_notifications, {true},                                                    \
-        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the notifications of your phone on this computer. Needs the Vivo Family app on the phone.")})
+        Impl::Desc{QT_TRANSLATE_NOOP("QObject", "Shows the notifications of your phone on this computer. Needs the Vivo Family app on the phone.")}) \
+    /* The watch this computer connects to itself while the phone does not hold it. */             \
+    callback(uint64_t, watch_address, {0}, Impl::Sensitive{})
 // clang-format on
 
 struct Fields {

@@ -27,7 +27,7 @@ class PanelRow : public QAbstractButton
     Q_OBJECT
 
 public:
-    enum class Glyph { None, Earbuds, Phone, Add };
+    enum class Glyph { None, Earbuds, Phone, Watch, Add };
 
     explicit PanelRow(QWidget *parent = nullptr);
 

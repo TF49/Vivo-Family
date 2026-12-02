@@ -273,6 +273,7 @@ set(
 
     "Source/Core/VivoProtocol.cpp"
     "Source/Core/PhoneProtocol.cpp"
+    "Source/Core/WatchProtocol.cpp"
 )
 
 set(
@@ -280,6 +281,7 @@ set(
 
     "Source/Core/Buds.cpp"
     "Source/Core/Phone.cpp"
+    "Source/Core/Watch.cpp"
     "Source/Core/QuickConnect.cpp"
     "Source/Core/PlaybackMonitor.cpp"
     "Source/Core/Settings.cpp"
@@ -294,6 +296,7 @@ set(
     "Source/Gui/PhonePresentation.cpp"
     "Source/Gui/PopupPresentation.cpp"
     "Source/Gui/TrayPanelPresentation.cpp"
+    "Source/Gui/WatchPresentation.cpp"
 )
 
 set(
@@ -320,6 +323,7 @@ set(
     "Source/Gui/Widget/SegmentedControl.cpp"
     "Source/Gui/Widget/SnapshotFade.cpp"
     "Source/Gui/Widget/ToggleSwitch.cpp"
+    "Source/Gui/Widget/WatchRow.cpp"
     "Source/Gui/Theme.cpp"
 )
 
@@ -338,6 +342,7 @@ if (WIN32)
         "Source/Core/PlaybackMonitor_win.cpp"
         "Source/Core/QuickConnect_win.cpp"
         "Source/Core/Rfcomm_win.cpp"
+        "Source/Core/Watch_win.cpp"
     )
     list(APPEND APD_APP_CODE_FILES
         "Source/Resource/Application.manifest"

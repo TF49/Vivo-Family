@@ -607,4 +607,31 @@ You need to pair your earbuds in Windows Bluetooth Settings first.</source>
         <translation>不使用手机</translation>
     </message>
 </context>
+<context>
+    <name>WatchPresentation</name>
+    <message>
+        <source>Just now</source>
+        <translation>刚刚</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 分钟前</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>手表</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>未连接</translation>
+    </message>
+    <message>
+        <source>Via phone</source>
+        <translation>经手机</translation>
+    </message>
+    <message>
+        <source>Direct</source>
+        <translation>直连</translation>
+    </message>
+</context>
 </TS>

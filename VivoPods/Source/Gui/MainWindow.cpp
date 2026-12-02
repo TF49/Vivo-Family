@@ -22,6 +22,7 @@
 
 #include <QCloseEvent>
 #include <QCursor>
+#include <QDateTime>
 #include <QPainterPath>
 #include <QFontMetrics>
 #include <QMessageBox>
@@ -114,16 +115,19 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
 
     // The batteries module: the iOS Batteries widget's rings, each with its device inside.
     _phoneBattery = new Widget::Battery{_ui.content};
+    _watchBattery = new Widget::Battery{_ui.content};
     _leftBattery = new Widget::Battery{_ui.content};
     _rightBattery = new Widget::Battery{_ui.content};
     _caseBattery = new Widget::Battery{_ui.content};
-    for (auto *battery : {_phoneBattery, _leftBattery, _rightBattery, _caseBattery}) {
+    for (auto *battery : {_phoneBattery, _watchBattery, _leftBattery, _rightBattery, _caseBattery})
+    {
         battery->setShape(Widget::Battery::Shape::Ring);
         battery->setTextPadding(6);
         battery->setBatterySize(_ringDiameter, _ringDiameter);
         battery->setAnimated(true);
     }
     _phoneBattery->setGlyph(Widget::Battery::Glyph::Phone);
+    _watchBattery->setGlyph(Widget::Battery::Glyph::Watch);
     _leftBattery->setGlyph(Widget::Battery::Glyph::LeftEarbud);
     _leftBattery->setBadge(Widget::Battery::Badge::Left);
     _rightBattery->setGlyph(Widget::Battery::Glyph::RightEarbud);
@@ -133,6 +137,8 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
 
     _phoneBatteryTransition = new Widget::Transition{_phoneBattery};
     _phoneBatteryTransition->SetShown(false, false);
+    _watchBatteryTransition = new Widget::Transition{_watchBattery};
+    _watchBatteryTransition->SetShown(false, false);
     _leftBatteryTransition = new Widget::Transition{_leftBattery};
     _rightBatteryTransition = new Widget::Transition{_rightBattery};
     _caseBatteryTransition = new Widget::Transition{_caseBattery};
@@ -148,6 +154,10 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _phoneRow = new Widget::PhoneRow{_ui.content};
     _phoneTransition = new Widget::Transition{_phoneRow};
     _phoneTransition->SetShown(false, false);
+
+    _watchRow = new Widget::WatchRow{_ui.content};
+    _watchTransition = new Widget::Transition{_watchRow};
+    _watchTransition->SetShown(false, false);
 
     ApplyTheme();
     connect(&Theme::Manager::Instance(), &Theme::Manager::AboutToChange, this, [this] {
@@ -184,6 +194,11 @@ MainWindow::MainWindow(QWidget *parent) : QDialog{parent}
     _autoHideTimer->callOnTimeout([this] { DoHide(); });
     _noiseConfirmTimer->setSingleShot(true);
     _noiseConfirmTimer->callOnTimeout(this, &MainWindow::OnNoiseConfirmTimeout);
+    _watchClock->setObjectName("watchClock");
+    _watchClock->setInterval(15s);
+    _watchClock->callOnTimeout([this] {
+        UpdateWatchRow(PresentWatchRow(_watchView, QDateTime::currentMSecsSinceEpoch()));
+    });
     _hintTimer->setSingleShot(true);
     _hintTimer->callOnTimeout([this] {
         _transientHint = false;
@@ -252,6 +267,27 @@ void MainWindow::UpdatePhone(const PhoneView &view)
     Repaint();
 }
 
+void MainWindow::UpdateWatch(const WatchView &view)
+{
+    if (view == _watchView) {
+        return;
+    }
+    _watchView = view;
+    Repaint();
+}
+
+void MainWindow::UpdateWatchRow(const WatchRowPresentation &presentation)
+{
+    _watchRow->SetPresentation(presentation);
+    // A heart rate on show is aged once in a while, until it is too old to show.
+    if (presentation.heartRate.isEmpty()) {
+        _watchClock->stop();
+    }
+    else if (!_watchClock->isActive()) {
+        _watchClock->start();
+    }
+}
+
 QString MainWindow::NoiseModeName(Core::Buds::NoiseMode mode)
 {
     switch (mode) {
@@ -297,13 +333,16 @@ void MainWindow::Repaint()
         Animating() && _lastPresentation.has_value() && presentation.deviceModel.has_value();
     _lastPresentation = presentation;
 
-    const auto rings = PresentDeviceRings(presentation, _phoneView);
+    const auto rings = PresentDeviceRings(presentation, _phoneView, _watchView);
     const auto phone = PresentPhoneRow(_phoneView);
+    const auto watch = PresentWatchRow(_watchView, QDateTime::currentMSecsSinceEpoch());
     _layout = LayoutPopup({
         .bindButton = presentation.buttonAction != ButtonAction::NoButton,
         .batteries = !rings.empty(),
         .noise = presentation.deviceModel.has_value() && presentation.noiseMode.has_value(),
         .phone = phone.visible,
+        // Also without a phone: this computer may know the watch itself.
+        .watch = watch.visible,
     });
     ApplyLayout();
     SetCardTarget(_layout.cardHeight, Animating());
@@ -340,6 +379,8 @@ void MainWindow::Repaint()
     UpdateNoiseControl(presentation);
     _phoneRow->SetPresentation(phone);
     _phoneTransition->SetShown(phone.visible, Animating());
+    UpdateWatchRow(watch);
+    _watchTransition->SetShown(_layout.watch.has_value(), Animating());
     update();
 }
 
@@ -370,6 +411,10 @@ void MainWindow::ApplyLayout()
     if (_layout.phone.has_value()) {
         _phoneTransition->MoveTo(_layout.phone->topLeft(), false);
         _phoneRow->resize(_layout.phone->size());
+    }
+    if (_layout.watch.has_value()) {
+        _watchTransition->MoveTo(_layout.watch->topLeft(), false);
+        _watchRow->resize(_layout.watch->size());
     }
 }
 
@@ -438,7 +483,8 @@ void MainWindow::PlayBatteryIntro()
 {
     // After the card has mostly grown, left to right.
     int delay = 160;
-    for (auto *battery : {_phoneBattery, _leftBattery, _rightBattery, _caseBattery}) {
+    for (auto *battery : {_phoneBattery, _watchBattery, _leftBattery, _rightBattery, _caseBattery})
+    {
         if (!battery->isHidden()) {
             battery->playIntro(delay);
             delay += 70;
@@ -497,13 +543,14 @@ void MainWindow::UpdateBatteries(const std::vector<DeviceRingPresentation> &ring
 {
     const bool animate = Animating();
     // In the order of `DeviceGlyph`.
-    const std::array<std::pair<Widget::Battery *, Widget::Transition *>, 4> widgets{{
+    const std::array<std::pair<Widget::Battery *, Widget::Transition *>, 5> widgets{{
         {_phoneBattery, _phoneBatteryTransition},
+        {_watchBattery, _watchBatteryTransition},
         {_leftBattery, _leftBatteryTransition},
         {_rightBattery, _rightBatteryTransition},
         {_caseBattery, _caseBatteryTransition},
     }};
-    std::array<const DeviceRingPresentation *, 4> byGlyph{};
+    std::array<const DeviceRingPresentation *, 5> byGlyph{};
     for (const auto &ring : rings) {
         byGlyph[static_cast<size_t>(ring.glyph)] = &ring;
     }
@@ -714,8 +761,10 @@ void MainWindow::ApplyTheme()
     Utils::Qt::SetPaletteColor(_ui.statusLabel, QPalette::WindowText, colors.mainTextSecondary);
     Utils::Qt::SetPaletteColor(_noiseTitle, QPalette::WindowText, colors.mainTextSecondary);
     _phoneRow->update();
+    _watchRow->update();
 
-    for (auto *battery : {_phoneBattery, _leftBattery, _rightBattery, _caseBattery}) {
+    for (auto *battery : {_phoneBattery, _watchBattery, _leftBattery, _rightBattery, _caseBattery})
+    {
         battery->setNormalColor(colors.batteryNormal);
         battery->setAlarmColor(colors.batteryAlarm);
         battery->setBorderColor(colors.batteryBorder);

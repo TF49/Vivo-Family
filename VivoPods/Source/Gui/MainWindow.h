@@ -44,6 +44,7 @@
 #include "Widget/SnapshotFade.h"
 #include "Widget/Transition.h"
 #include "Widget/SegmentedControl.h"
+#include "Widget/WatchRow.h"
 
 namespace Gui {
 
@@ -73,6 +74,8 @@ public:
     void Unbind();
     // The bound phone, shown in a row at the bottom of the card.
     void UpdatePhone(const PhoneView &view);
+    // The watch (through the phone, or connected directly), in a row under the phone's.
+    void UpdateWatch(const WatchView &view);
 
 Q_SIGNALS:
     void UpdateStateSafely(const Core::Buds::State &state);
@@ -103,6 +106,7 @@ private:
     QPixmap _revealSnapshot;
     // Smooth the changes inside the open popup; see `Animating`.
     Widget::Transition *_phoneBatteryTransition{nullptr};
+    Widget::Transition *_watchBatteryTransition{nullptr};
     Widget::Transition *_leftBatteryTransition{nullptr};
     Widget::Transition *_rightBatteryTransition{nullptr};
     Widget::Transition *_caseBatteryTransition{nullptr};
@@ -128,12 +132,18 @@ private:
     // The noise module's heading; a hint takes its place while there is one.
     QLabel *_noiseTitle{nullptr};
     Widget::Battery *_phoneBattery{nullptr};
+    Widget::Battery *_watchBattery{nullptr};
     Widget::Battery *_leftBattery{nullptr};
     Widget::Battery *_rightBattery{nullptr};
     Widget::Battery *_caseBattery{nullptr};
     Widget::PhoneRow *_phoneRow{nullptr};
     Widget::Transition *_phoneTransition{nullptr};
     PhoneView _phoneView;
+    Widget::WatchRow *_watchRow{nullptr};
+    Widget::Transition *_watchTransition{nullptr};
+    WatchView _watchView;
+    // Ages the watch's heart rate while it is shown, until it is too old to show.
+    QTimer *_watchClock = new QTimer{this};
 
     ButtonAction _buttonAction{ButtonAction::NoButton};
     MainWindowViewModel _viewModel;
@@ -151,6 +161,7 @@ private:
     void UpdateScene(const MainWindowPresentation &presentation);
     void UpdateBatteries(const std::vector<DeviceRingPresentation> &rings);
     void UpdateNoiseControl(const MainWindowPresentation &presentation);
+    void UpdateWatchRow(const WatchRowPresentation &presentation);
     void ShowHint(const QString &text, HintTone tone, std::chrono::milliseconds duration);
     void ShowStandingHint();
     void ControlAutoHideTimer(bool start);

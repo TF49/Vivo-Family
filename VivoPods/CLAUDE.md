@@ -23,8 +23,8 @@ clang-format -i Source\Path\File.cpp
 
 Binaries and deployed Qt files land in `Build/Binary/`.
 
-With `APD_BUILD_TESTS=ON`, CTest registers `BudsDomainTests`, `QuickConnectTests`, `PopupTests` and
-`WatcherPolicyTests`;
+With `APD_BUILD_TESTS=ON`, CTest registers `BudsDomainTests`, `QuickConnectTests`, `PopupTests`,
+`WatcherPolicyTests`, `PhoneTests` and `WatchTests`;
 `Tests/CMakeLists.txt` is the source of truth. Both use `QCoreApplication` and need no Bluetooth
 radio: the control session is tested against scripted fake earbuds (`FakeChannel`).
 
@@ -148,14 +148,40 @@ vector illustration `Source/Resource/Image/Device/TWS_5e.svg`.
 - `Gui::Motion` (`Source/Gui/Motion.h`) holds the shared durations and curves and `Enabled()`,
   which follows Windows' "Animation effects" setting. Every animation checks it and jumps to its
   end state when off. `PopupTests` pins it with `Motion::SetOverride(true)`.
-- The popup window is always 320×372; the card is painted at its bottom, as tall as its content
-  (`MainWindow::CardHeightFor`), and the `content` container rides on the card's top. Transparent
+- The popup window is always as tall as the tallest card (`MaxPopupHeight()`); the card is painted
+  at its bottom, as tall as its modules (`LayoutPopup` in `PopupPresentation.h`: earbuds,
+  batteries, noise, phone, watch), and the `content` container rides on the card's top. Transparent
   pixels above the card are click-through. Use `MainWindow::CardGeometry()`, not the window
   geometry, for where the card is.
 - The case status light is drawn by `DeviceScene`, not the artwork, so it can go dark and flash.
   `artwork-tools/make_artwork.py --install` writes the case art without it (`with_led=False`).
 - Prefer animating a value inside `paintEvent` over `QGraphicsOpacityEffect`, which renders the
   widget off screen every frame.
+
+## Phone & Watch
+
+`Core::Phone::Manager` keeps an RFCOMM session to the companion app (contract:
+`VivoPhone/docs/protocol.md`; parsing in `PhoneProtocol.cpp`). `ConnectPhoneManager()` routes its
+signals to `TrayIcon`, which keeps the `PhoneView` and `WatchView` and re-emits them
+(`PhoneViewChanged`/`WatchViewChanged`) to `MainWindow`. The phone's `watch` message (§4.8) is kept
+only while the phone is connected: `TrayIcon` forgets it on connect and disconnect.
+
+The watch (vivo WATCH GT2) is BLE-only and takes one central at a time, so this computer also
+connects to it **directly** as a supplement: `Core::Watch::Manager` (`Watch.cpp`, WinRT in
+`Watch_win.cpp` behind the `Link`/`AdvertisementWatch` seams, faked in `WatchTests`) runs a
+`BluetoothLEAdvertisementWatcher` for the known address — the watch advertises only while the phone
+does not hold it — then opens a `GattSession` (`MaintainConnection`), reads/subscribes Battery
+0x2A19 and Heart Rate 0x2A37, logs the GATT service list, and on disconnect scans again (failures
+back off 5 s → 60 s). **Release rule** (`Watch::Policy` in `WatchProtocol.h`): while the phone's
+app is connected it never connects; once the phone reports a watch it drops its connection at once
+(`MaintainConnection(false)`, unsubscribe, close services/session/device) so vivo Health gets it
+back. Which watch: the `watch_address` setting, learned from the phone's `watch.address` or, when
+unset, the only paired BLE device named "*WATCH*". `ConnectWatchManager()` feeds the phone's
+`Connected`/`Disconnected`/`WatchUpdated` in and `DirectUpdated` to `TrayIcon`, which merges both
+with `MergeWatchView` (phone first, then direct, then "not connected"); the row says "Via phone" or
+"Direct".
+`PresentWatchRow` takes the current time, so the heart rate ("♥ 72 · 3 min ago", hidden after 10
+minutes) is testable; the popup re-presents it every 15 s while one is shown.
 
 ## Threading & Qt Conventions
 

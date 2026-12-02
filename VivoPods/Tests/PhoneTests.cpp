@@ -15,6 +15,7 @@
 #include "Source/Core/Phone.h"
 #include "Source/Core/PhoneProtocol.h"
 #include "Source/Gui/PhonePresentation.h"
+#include "Source/Gui/WatchPresentation.h"
 
 namespace {
 
@@ -186,15 +187,22 @@ private slots:
     void ParsesStatusWithMissingFields();
     void ParsesNotifications();
     void IgnoresUnknownAndMalformedLines();
+    void ParsesTheWatch();
+    void ParsesTheWatchLeniently();
+    void ParsesTheWatchAddress();
     void EncodesRequests();
     void TitlesNotifications();
     void CachesIconsPerPackage();
     void PresentsThePhoneStatusLine();
     void PresentsThePopupPhoneRow();
+    void KnowsTheWatchOnlyThroughAConnectedPhone();
+    void PresentsTheWatchRow();
+    void AgesTheHeartRate();
 
     void SessionSaysHelloAndReportsStatus();
     void SessionIgnoresMessagesBeforeHello();
     void SessionAnswersPingsAndFillsInIcons();
+    void SessionReportsTheWatch();
     void SessionDropsASilentPhone();
     void SessionRetriesAPhoneThatDoesNotAnswer();
     void SessionRefusesAnotherProtocolVersion();
@@ -363,6 +371,118 @@ void PhoneTests::IgnoresUnknownAndMalformedLines()
     QVERIFY(ParseMessage(R"({"t":"ping","extra":[1]})").has_value());
 }
 
+void PhoneTests::ParsesTheWatch()
+{
+    const auto full = ParseMessage(
+        R"({"t":"watch","name":"vivo WATCH GT2","connected":true,"battery":80,"hr":72,"hrTime":1764583200000})");
+    QVERIFY(full.has_value());
+    QCOMPARE(
+        std::get<Watch>(*full), (Watch{
+                                    .present = true,
+                                    .name = "vivo WATCH GT2",
+                                    .connected = true,
+                                    .battery = 80,
+                                    .heartRate = 72,
+                                    .heartRateTime = int64_t{1764583200000},
+                                }));
+
+    // No watch chosen on the phone: a null name, the other fields left out.
+    const auto none = ParseMessage(R"({"t":"watch","name":null})");
+    QVERIFY(none.has_value());
+    QCOMPARE(std::get<Watch>(*none), Watch{});
+    QVERIFY(!std::get<Watch>(*none).present);
+
+    // A missing name is no watch as well.
+    const auto missing = ParseMessage(R"({"t":"watch","connected":true,"battery":50})");
+    QVERIFY(missing.has_value());
+    QCOMPARE(std::get<Watch>(*missing), Watch{});
+
+    // A watch the phone is not connected to, with nothing read yet.
+    const auto away = ParseMessage(
+        R"({"t":"watch","name":"vivo WATCH GT2","connected":false,"battery":null,"hr":null,"hrTime":null})");
+    QVERIFY(away.has_value());
+    QCOMPARE(std::get<Watch>(*away), (Watch{.present = true, .name = "vivo WATCH GT2"}));
+}
+
+void PhoneTests::ParsesTheWatchLeniently()
+{
+    // Fields of the wrong type count as unknown; unknown fields are ignored.
+    const auto odd = ParseMessage(
+        R"({"t":"watch","name":"GT2","connected":"yes","battery":"80","hr":[72],"hrTime":"now","x":1})");
+    QVERIFY(odd.has_value());
+    QCOMPARE(std::get<Watch>(*odd), (Watch{.present = true, .name = "GT2"}));
+
+    // Only the fields that are left out are unknown.
+    const auto sparse = ParseMessage(R"({"t":"watch","name":"GT2","connected":true,"hr":64})");
+    QVERIFY(sparse.has_value());
+    const auto watch = std::get<Watch>(*sparse);
+    QVERIFY(watch.connected);
+    QVERIFY(!watch.battery.has_value());
+    QCOMPARE(watch.heartRate, std::optional{64});
+    QVERIFY(!watch.heartRateTime.has_value());
+
+    // A name that is not a string is no watch; out-of-range batteries are clamped.
+    QCOMPARE(std::get<Watch>(*ParseMessage(R"({"t":"watch","name":42})")), Watch{});
+    QCOMPARE(
+        std::get<Watch>(*ParseMessage(R"({"t":"watch","name":"GT2","battery":130})")).battery,
+        std::optional{100});
+
+    // Not an object: nothing.
+    QVERIFY(!ParseMessage(R"(["watch"])").has_value());
+    QVERIFY(!ParseMessage(R"("watch")").has_value());
+}
+
+void PhoneTests::ParsesTheWatchAddress()
+{
+    const auto address = [](const char *line) {
+        const auto message = ParseMessage(line);
+        return message.has_value() ? std::get<Watch>(*message).address : std::nullopt;
+    };
+
+    // As protocol.md 4.8 shows it.
+    QCOMPARE(
+        address(R"({"t":"watch","name":"vivo WATCH GT2","address":"A4:C1:38:12:34:56","connected":true})"),
+        std::optional<uint64_t>{0xA4C138123456});
+    const auto full = std::get<Watch>(*ParseMessage(
+        R"({"t":"watch","name":"vivo WATCH GT2","address":"A4:C1:38:12:34:56","connected":true,"battery":80})"));
+    QVERIFY(full.present);
+    QVERIFY(full.connected);
+    QCOMPARE(full.battery, std::optional{80});
+    // Lower case is taken as well.
+    QCOMPARE(
+        address(R"({"t":"watch","name":"GT2","address":"a4:c1:38:12:34:5f"})"),
+        std::optional<uint64_t>{0xA4C13812345F});
+
+    // Left out: unknown, and the rest of the watch is unaffected.
+    QVERIFY(!address(R"({"t":"watch","name":"GT2","connected":true})").has_value());
+    QVERIFY(std::get<Watch>(*ParseMessage(R"({"t":"watch","name":"GT2","connected":true})")).connected);
+
+    // Malformed: ignored, never a reason to drop the message.
+    for (const auto *line : {
+             R"({"t":"watch","name":"GT2","address":"A4:C1:38:12:34"})",
+             R"({"t":"watch","name":"GT2","address":"A4:C1:38:12:34:56:78"})",
+             R"({"t":"watch","name":"GT2","address":"A4-C1-38-12-34-56"})",
+             R"({"t":"watch","name":"GT2","address":"A4C138123456"})",
+             R"({"t":"watch","name":"GT2","address":"G4:C1:38:12:34:56"})",
+             R"({"t":"watch","name":"GT2","address":"A4:C1:38:12:34:5"})",
+             R"({"t":"watch","name":"GT2","address":" A4:C1:38:12:34:56"})",
+             R"({"t":"watch","name":"GT2","address":"+4:C1:38:12:34:56"})",
+             R"({"t":"watch","name":"GT2","address":"00:00:00:00:00:00"})",
+             R"({"t":"watch","name":"GT2","address":""})",
+             R"({"t":"watch","name":"GT2","address":null})",
+             R"({"t":"watch","name":"GT2","address":42})",
+         })
+    {
+        const auto message = ParseMessage(line);
+        QVERIFY2(message.has_value(), line);
+        QVERIFY2(std::get<Watch>(*message).present, line);
+        QVERIFY2(!std::get<Watch>(*message).address.has_value(), line);
+    }
+
+    // No watch chosen: no address either.
+    QVERIFY(!address(R"({"t":"watch","name":null,"address":"A4:C1:38:12:34:56"})").has_value());
+}
+
 void PhoneTests::EncodesRequests()
 {
     const auto hello = EncodeHello("DESKTOP-1", "VivoPods 1.0");
@@ -468,6 +588,103 @@ void PhoneTests::PresentsThePopupPhoneRow()
     QCOMPARE(full.network, QString{"5G"});
 }
 
+void PhoneTests::KnowsTheWatchOnlyThroughAConnectedPhone()
+{
+    using Gui::MakeWatchView;
+    using Gui::WatchView;
+
+    const Watch watch{
+        .present = true,
+        .name = "vivo WATCH GT2",
+        .connected = true,
+        .battery = 80,
+        .heartRate = 72,
+        .heartRateTime = 1000,
+    };
+    QCOMPARE(
+        MakeWatchView(true, watch), (WatchView{
+                                        .present = true,
+                                        .connected = true,
+                                        .name = "vivo WATCH GT2",
+                                        .battery = 80,
+                                        .heartRate = 72,
+                                        .heartRateTime = 1000,
+                                    }));
+    QCOMPARE(MakeWatchView(false, watch), WatchView{});
+    QCOMPARE(MakeWatchView(true, Watch{}), WatchView{});
+
+    // The battery counts while the phone is connected to the watch.
+    QCOMPARE(Gui::WatchBattery(MakeWatchView(true, watch)), std::optional{80});
+    auto away = watch;
+    away.connected = false;
+    QVERIFY(!Gui::WatchBattery(MakeWatchView(true, away)).has_value());
+    QVERIFY(!Gui::WatchBattery({}).has_value());
+}
+
+void PhoneTests::PresentsTheWatchRow()
+{
+    using Gui::PresentWatchRow;
+    using Gui::WatchView;
+
+    constexpr int64_t now = 1764583200000;
+    QVERIFY(!PresentWatchRow({}, now).visible);
+    QCOMPARE(PresentWatchRow({}, now), Gui::WatchRowPresentation{});
+
+    const auto full = PresentWatchRow(
+        {.present = true,
+         .connected = true,
+         .name = "vivo WATCH GT2",
+         .battery = 80,
+         .heartRate = 72,
+         .heartRateTime = now - 20'000},
+        now);
+    QVERIFY(full.visible);
+    QVERIFY(full.connected);
+    QCOMPARE(full.name, QString{"vivo WATCH GT2"});
+    QCOMPARE(full.detail, QString{"Via phone · 80%"});
+    QCOMPARE(full.heartRate, QString{"♥ 72 · Just now"});
+
+    const auto noBattery =
+        PresentWatchRow({.present = true, .connected = true, .name = "vivo WATCH GT2"}, now);
+    QCOMPARE(noBattery.detail, QString{"Via phone"});
+    QVERIFY(noBattery.heartRate.isEmpty());
+
+    // Away from the phone: no battery, and a name all the same.
+    const auto away = PresentWatchRow({.present = true, .battery = 80}, now);
+    QVERIFY(away.visible);
+    QVERIFY(!away.connected);
+    QCOMPARE(away.name, QString{"Watch"});
+    QCOMPARE(away.detail, QString{"Not connected"});
+}
+
+void PhoneTests::AgesTheHeartRate()
+{
+    using Gui::PresentWatchRow;
+    using Gui::WatchView;
+
+    constexpr int64_t now = 1764583200000;
+    const auto heartRate = [&](std::optional<int> bpm, std::optional<int64_t> ageMs) {
+        WatchView view{.present = true, .connected = true, .name = "GT2", .heartRate = bpm};
+        if (ageMs.has_value()) {
+            view.heartRateTime = now - *ageMs;
+        }
+        return PresentWatchRow(view, now).heartRate;
+    };
+
+    QCOMPARE(heartRate(72, 0), QString{"♥ 72 · Just now"});
+    QCOMPARE(heartRate(72, 59'999), QString{"♥ 72 · Just now"});
+    QCOMPARE(heartRate(72, 60'000), QString{"♥ 72 · 1 min ago"});
+    QCOMPARE(heartRate(68, 3 * 60'000 + 30'000), QString{"♥ 68 · 3 min ago"});
+    QCOMPARE(heartRate(68, 10 * 60'000), QString{"♥ 68 · 10 min ago"});
+    // Older than 10 minutes, or with no time or no reading: nothing.
+    QVERIFY(heartRate(68, 10 * 60'000 + 1).isEmpty());
+    QVERIFY(heartRate(68, std::nullopt).isEmpty());
+    QVERIFY(heartRate(std::nullopt, 0).isEmpty());
+    // The phone's clock a little ahead of this one's.
+    QCOMPARE(heartRate(70, -5'000), QString{"♥ 70 · Just now"});
+    QVERIFY(heartRate(70, -60 * 60'000).isEmpty());
+}
+
 void PhoneTests::SessionSaysHelloAndReportsStatus()
 {
     auto phone = std::make_shared<FakePhone>();
@@ -549,6 +766,32 @@ void PhoneTests::SessionAnswersPingsAndFillsInIcons()
     QTRY_VERIFY(phone->ReceivedOfType("pong") >= 1);
     // The computer keeps the link alive by itself as well.
     QTRY_VERIFY(phone->ReceivedOfType("ping") >= 1);
+}
+
+void PhoneTests::SessionReportsTheWatch()
+{
+    auto phone = std::make_shared<FakePhone>();
+    Manager manager{
+        nullptr, [phone] { return std::make_unique<FakeChannel>(phone); }, FastTimings()};
+
+    std::vector<Watch> watches;
+    int connects = 0;
+    connect(&manager, &Manager::Connected, &manager, [&] { ++connects; });
+    connect(&manager, &Manager::WatchUpdated, &manager, [&](const Watch &watch) {
+        watches.push_back(watch);
+    });
+
+    manager.SetPhone(1);
+    QTRY_COMPARE(connects, 1);
+    phone->Push(
+        R"({"t":"watch","name":"vivo WATCH GT2","connected":true,"battery":80,"hr":72,"hrTime":1764583200000})"
+        "\n"
+        R"({"t":"watch","name":null})"
+        "\n");
+    QTRY_COMPARE(watches.size(), size_t{2});
+    QCOMPARE(watches[0].name, QString{"vivo WATCH GT2"});
+    QCOMPARE(watches[0].battery, std::optional{80});
+    QVERIFY(!watches[1].present);
 }
 
 void PhoneTests::SessionDropsASilentPhone()

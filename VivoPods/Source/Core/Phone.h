@@ -93,6 +93,8 @@ Q_SIGNALS:
     void StatusUpdated(const Core::Phone::Status &status);
     void NotificationPosted(const Core::Phone::Notification &notification);
     void NotificationRemoved(const QString &key);
+    // The phone's watch, sent after the hello and on every change. Forget it on `Disconnected`.
+    void WatchUpdated(const Core::Phone::Watch &watch);
     void PairedPhonesChanged(const QList<Core::Phone::DeviceSummary> &phones);
 
 private:
@@ -143,4 +145,5 @@ QList<DeviceSummary> GetPairedPhones();
 
 Q_DECLARE_METATYPE(Core::Phone::Status)
 Q_DECLARE_METATYPE(Core::Phone::Notification)
+Q_DECLARE_METATYPE(Core::Phone::Watch)
 Q_DECLARE_METATYPE(Core::Phone::DeviceSummary)

@@ -225,6 +225,16 @@ void TrayPanel::Rebuild()
             });
         }
     }
+    if (presentation.watch.visible) {
+        // Tells only; there is nothing to do with the watch from here.
+        auto *watch = AddRow("watch");
+        watch->setAttribute(Qt::WA_TransparentForMouseEvents);
+        watch->SetGlyph(Widget::PanelRow::Glyph::Watch);
+        watch->SetLit(presentation.watch.connected);
+        watch->SetTitle(presentation.watch.name);
+        watch->SetDetail(presentation.watch.detail);
+        watch->SetTrailing(presentation.watch.heartRate);
+    }
     if (presentation.phone.visible) {
         auto *notifications = AddRow("phoneNotifications");
         notifications->SetTitle(tr("Show phone notifications"));

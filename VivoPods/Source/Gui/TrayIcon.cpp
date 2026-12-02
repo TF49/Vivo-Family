@@ -23,6 +23,7 @@
 #include <QFont>
 #include <QApplication>
 #include <QCursor>
+#include <QDateTime>
 #include <QPainter>
 #include <QSvgRenderer>
 
@@ -459,6 +460,8 @@ void TrayIcon::SetPhoneBound(uint64_t address)
 {
     _phoneAddress = address;
     _phone = PhoneView{.bound = address != 0, .name = BoundPhoneName()};
+    _phoneWatch = {};
+    RefreshWatch();
     Repaint();
     emit PhoneViewChanged(_phone);
 }
@@ -468,6 +471,9 @@ void TrayIcon::SetPhoneConnected(const QString &name)
     _phone.connected = true;
     _phone.name = name.isEmpty() ? BoundPhoneName() : name;
     _phone.status.reset();
+    // The phone tells about its watch right after the hello.
+    _phoneWatch = {};
+    RefreshWatch();
     Repaint();
     emit PhoneViewChanged(_phone);
 }
@@ -476,6 +482,9 @@ void TrayIcon::SetPhoneDisconnected()
 {
     _phone.connected = false;
     _phone.status.reset();
+    // The phone's report goes with it; this computer's own connection may take over.
+    _phoneWatch = {};
+    RefreshWatch();
     Repaint();
     emit PhoneViewChanged(_phone);
 }
@@ -501,6 +510,33 @@ void TrayIcon::UpdatePairedPhones(const QList<Core::Phone::DeviceSummary> &phone
     PublishPanel();
 }
 
+void TrayIcon::UpdateWatch(const Core::Phone::Watch &watch)
+{
+    if (!_phone.connected) {
+        return;
+    }
+    _phoneWatch = watch;
+    RefreshWatch();
+    PublishPanel();
+}
+
+void TrayIcon::UpdateDirectWatch(const Core::Watch::DirectState &state)
+{
+    _directWatch = state;
+    RefreshWatch();
+    PublishPanel();
+}
+
+void TrayIcon::RefreshWatch()
+{
+    const auto view = MergeWatchView(_phone.connected, _phoneWatch, _directWatch);
+    if (view == _watch) {
+        return;
+    }
+    _watch = view;
+    emit WatchViewChanged(_watch);
+}
+
 QString TrayIcon::BoundPhoneName() const
 {
     for (const auto &phone : _pairedPhones) {
@@ -520,7 +556,9 @@ void TrayIcon::PublishPanel()
         .phone = _phone,
         .phoneAddress = _phoneAddress,
         .phoneNotifications = _phoneNotifications,
+        .watch = _watch,
         .lowAudioLatency = _lowAudioLatency,
+        .nowMs = QDateTime::currentMSecsSinceEpoch(),
     };
     for (const auto &phone : _pairedPhones) {
         input.pairedPhones.append({.address = phone.address, .name = phone.name});

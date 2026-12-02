@@ -353,6 +353,7 @@ private Q_SLOTS:
 
     void PackagesCompatibleLowLatencySilence();
     void LoadsSettingsThroughRepository();
+    void KeepsTheWatchAddress();
     void MigratesLegacySettingsRepository();
     void PreservesExistingSettingsDuringMigration();
     void RollsBackFailedSettingsMigration();
@@ -1102,6 +1103,25 @@ void BudsDomainTests::LoadsSettingsThroughRepository()
     Core::Settings::SetRepository(Core::Settings::CreatePersistentRepository());
 }
 
+void BudsDomainTests::KeepsTheWatchAddress()
+{
+    auto repository = std::make_unique<Core::Settings::MemoryRepository>();
+    auto *storage = repository.get();
+    repository->Write("abi_version", Core::Settings::kFieldsAbiVersion);
+    Core::Settings::SetRepository(std::move(repository));
+
+    // Unknown until the phone or Windows names a watch.
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QCOMPARE(Core::Settings::GetCurrent().watch_address, uint64_t{0});
+
+    Core::Settings::ModifiableAccess()->watch_address = 0xA4C138123456;
+    QCOMPARE(storage->Read("watch_address").toULongLong(), qulonglong{0xA4C138123456});
+    QCOMPARE(Core::Settings::Load(), Core::Settings::LoadResult::Successful);
+    QCOMPARE(Core::Settings::GetCurrent().watch_address, uint64_t{0xA4C138123456});
+
+    Core::Settings::SetRepository(Core::Settings::CreatePersistentRepository());
+}
+
 void BudsDomainTests::MigratesLegacySettingsRepository()
 {
     Core::Settings::MemoryRepository current;
@@ -1240,9 +1260,9 @@ void BudsDomainTests::LaysThePopupOutAsModules()
 {
     using namespace Gui;
 
-    const auto full = LayoutPopup({.batteries = true, .noise = true, .phone = true});
+    const auto full = LayoutPopup({.batteries = true, .noise = true, .phone = true, .watch = true});
     const auto modules = full.Modules();
-    QCOMPARE(modules.size(), 4);
+    QCOMPARE(modules.size(), 5);
     for (qsizetype i = 0; i < modules.size(); ++i) {
         // Full width inside the panel's padding, stacked one gap apart.
         QCOMPARE(modules[i].left(), PopupMetrics::kPadding);
@@ -1259,11 +1279,22 @@ void BudsDomainTests::LaysThePopupOutAsModules()
     QVERIFY(full.noise->contains(full.noiseTitle));
     QVERIFY(full.noise->contains(full.noiseControl));
     QVERIFY(!full.noiseTitle.intersects(full.noiseControl));
+    // The watch sits right under the phone.
+    QCOMPARE(full.phone->height(), PopupMetrics::kPhoneHeight);
+    QCOMPARE(full.watch->height(), PopupMetrics::kWatchHeight);
+    QCOMPARE(full.watch->top(), full.phone->bottom() + 1 + PopupMetrics::kGap);
+    QCOMPARE(modules.back(), *full.watch);
+
+    // The watch adds its module to the phone's.
+    const auto phoneOnly = LayoutPopup({.batteries = true, .noise = true, .phone = true});
+    QVERIFY(!phoneOnly.watch.has_value());
+    QCOMPARE(
+        phoneOnly.cardHeight + PopupMetrics::kWatchHeight + PopupMetrics::kGap, full.cardHeight);
 
     // Only the earbuds module is always there.
     const auto bare = LayoutPopup({});
     QCOMPARE(bare.Modules().size(), 1);
-    QVERIFY(!bare.batteries && !bare.noise && !bare.phone && !bare.bindButton);
+    QVERIFY(!bare.batteries && !bare.noise && !bare.phone && !bare.watch && !bare.bindButton);
     QVERIFY(bare.cardHeight < full.cardHeight);
 
     const auto bind = LayoutPopup({.bindButton = true});
@@ -1289,16 +1320,33 @@ void BudsDomainTests::PresentsTheDeviceRingsPhoneFirst()
         .connected = true,
         .status = Core::Phone::Status{.battery = 76, .charging = true},
     };
-    const auto rings = PresentDeviceRings(earbuds, phone);
+    const auto rings = PresentDeviceRings(earbuds, phone, {});
     QCOMPARE(rings.size(), size_t{3});
     QVERIFY((rings[0] == DeviceRingPresentation{DeviceGlyph::Phone, 76, true}));
     QVERIFY((rings[1] == DeviceRingPresentation{DeviceGlyph::LeftEarbud, 100, false}));
     QVERIFY((rings[2] == DeviceRingPresentation{DeviceGlyph::RightEarbud, 90, true}));
 
     // A phone away or not yet reporting has no ring; nor have earbuds that are not connected.
-    QCOMPARE(PresentDeviceRings(earbuds, {.bound = true}).size(), size_t{2});
-    QCOMPARE(PresentDeviceRings({}, phone).size(), size_t{1});
-    QVERIFY(PresentDeviceRings({}, {}).empty());
+    QCOMPARE(PresentDeviceRings(earbuds, {.bound = true}, {}).size(), size_t{2});
+    QCOMPARE(PresentDeviceRings({}, phone, {}).size(), size_t{1});
+    QVERIFY(PresentDeviceRings({}, {}, {}).empty());
+
+    // The watch's ring follows the phone's, while the phone is connected to it and it reported
+    // a battery.
+    const WatchView watch{
+        .present = true, .connected = true, .name = "vivo WATCH GT2", .battery = 80};
+    const auto withWatch = PresentDeviceRings(earbuds, phone, watch);
+    QCOMPARE(withWatch.size(), size_t{4});
+    QVERIFY((withWatch[0] == DeviceRingPresentation{DeviceGlyph::Phone, 76, true}));
+    QVERIFY((withWatch[1] == DeviceRingPresentation{DeviceGlyph::Watch, 80, false}));
+    QVERIFY((withWatch[2] == DeviceRingPresentation{DeviceGlyph::LeftEarbud, 100, false}));
+    auto noBattery = watch;
+    noBattery.battery.reset();
+    QCOMPARE(PresentDeviceRings(earbuds, phone, noBattery).size(), size_t{3});
+    auto away = watch;
+    away.connected = false;
+    QCOMPARE(PresentDeviceRings(earbuds, phone, away).size(), size_t{3});
+    QCOMPARE(PresentDeviceRings({}, {}, watch).size(), size_t{1});
 }
 
 QTEST_GUILESS_MAIN(BudsDomainTests)

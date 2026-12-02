@@ -16,6 +16,8 @@
 #include <QJsonObject>
 #include <QJsonValue>
 
+#include "WatchProtocol.h"
+
 namespace Core::Phone {
 
 namespace {
@@ -34,6 +36,15 @@ std::optional<int> OptionalInt(const QJsonObject &object, const char *name)
         return std::nullopt;
     }
     return value.toInt();
+}
+
+std::optional<int64_t> OptionalInt64(const QJsonObject &object, const char *name)
+{
+    const auto value = object.value(QLatin1String{name});
+    if (!value.isDouble()) {
+        return std::nullopt;
+    }
+    return static_cast<int64_t>(value.toDouble());
 }
 
 } // namespace
@@ -150,6 +161,31 @@ std::optional<Message> ParseMessage(const QByteArray &line)
             return std::nullopt;
         }
         return NotificationRemoved{.key = key};
+    }
+
+    if (type == "watch") {
+        // A null, missing or not a string name: no watch chosen on the phone.
+        const auto name = object.value("name");
+        if (!name.isString()) {
+            return Watch{};
+        }
+        // Fields of the wrong type count as unknown.
+        Watch watch{
+            .present = true,
+            .name = name.toString(),
+            .address = Core::Watch::ParseAddress(object.value("address").toString()),
+            .connected = object.value("connected").toBool(false),
+            .battery = OptionalInt(object, "battery"),
+            .heartRate = OptionalInt(object, "hr"),
+            .heartRateTime = OptionalInt64(object, "hrTime"),
+        };
+        if (watch.battery.has_value()) {
+            watch.battery = std::clamp(*watch.battery, 0, 100);
+        }
+        if (watch.heartRate.has_value() && *watch.heartRate <= 0) {
+            watch.heartRate.reset();
+        }
+        return watch;
     }
 
     if (type == "ping") {
