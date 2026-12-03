@@ -22,25 +22,34 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include <QAbstractAnimation>
 #include <QElapsedTimer>
+#include <QString>
+
+class QScreen;
 
 namespace Gui {
 
 // Qt advances every animation from one 16 ms timer, about 60 frames a second whatever the display
 // does, and Qt timers on Windows cannot fire more often than every 10 ms anyway. This driver
-// ticks from its own thread on a high-resolution waitable timer at the refresh rate of the
-// fastest screen, capped at `kMaxFramesPerSecond`, and follows screens being added, removed or
-// changing their rate. At most one tick waits on the GUI thread, so a busy GUI drops frames
-// rather than queueing them.
+// ticks from its own thread on a high-resolution waitable timer at the refresh rate of the screen
+// our windows are on (the fastest of them when they are spread over several, the primary screen
+// when none is shown). The rate is read from the active display path, which tells 59.94 Hz from
+// 60 Hz, and is checked again while animations run, so a window dragged to another screen or a
+// screen switching modes is followed. A screen faster than `kMaxFramesPerSecond` gets a whole
+// fraction of its rate (360 Hz → 180), so every tick still lands on a refresh. At most one tick
+// waits on the GUI thread, so a busy GUI drops frames rather than queueing them.
 class AnimationDriver final : public QAnimationDriver
 {
     Q_OBJECT
 
 public:
-    static constexpr qreal kMaxFramesPerSecond = 120.0;
-    static constexpr qreal kMinFramesPerSecond = 60.0;
+    static constexpr qreal kMaxFramesPerSecond = 240.0;
+    // For screens that do not report a rate (Windows uses 0 and 1 for "hardware default").
+    static constexpr qreal kDefaultFramesPerSecond = 60.0;
 
     explicit AnimationDriver(QObject *parent = nullptr);
     ~AnimationDriver() override;
@@ -51,8 +60,10 @@ public:
         return _framesPerSecond;
     }
 
-    // The tick rate for screens refreshing at `refreshRates`.
-    static qreal FramesPerSecondFor(const QList<qreal> &refreshRates);
+    // The tick rate for a screen refreshing at `refreshRate` Hz.
+    static qreal FramesPerSecondFor(qreal refreshRate);
+    // The tick rate when windows are shown on screens refreshing at `refreshRates`.
+    static qreal FramesPerSecondForScreens(const QList<qreal> &refreshRates);
 
 protected:
     void start() override;
@@ -61,7 +72,17 @@ protected:
 private:
     // Time since the driver started, as Qt expects from `elapsed`.
     QElapsedTimer _clock;
-    qreal _framesPerSecond{kMinFramesPerSecond};
+    qreal _framesPerSecond{kDefaultFramesPerSecond};
+    bool _rateKnown{false};
+
+    // GDI device name → refresh rate of the active display paths. Read again after a few seconds:
+    // some drivers switch modes without a display change message, which Qt's rate relies on.
+    std::vector<std::pair<QString, qreal>> _preciseRates;
+    QElapsedTimer _preciseRatesAge;
+    QElapsedTimer _lastCheck;
+
+    // Frames delivered since animations started, for the log.
+    int _frames{0};
 
     std::mutex _mutex;
     std::condition_variable_any _wake;
@@ -71,6 +92,8 @@ private:
     std::jthread _ticker;
 
     void UpdateInterval();
+    void ForgetPreciseRates();
+    qreal RefreshRateOf(QScreen *screen);
     void RunTicker(std::stop_token stopToken);
     void Tick();
 };

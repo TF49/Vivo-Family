@@ -157,6 +157,11 @@ vector illustration `Source/Resource/Image/Device/TWS_5e.svg`.
   `artwork-tools/make_artwork.py --install` writes the case art without it (`with_led=False`).
 - Prefer animating a value inside `paintEvent` over `QGraphicsOpacityEffect`, which renders the
   widget off screen every frame.
+- `Gui::AnimationDriver` (installed in `Application.cpp`) replaces Qt's fixed 16 ms animation timer.
+  It ticks at the refresh rate of the screen our visible windows are on, read from the active
+  display path (`QueryDisplayConfig`, so 59.94 ≠ 60), and checks again every 100 ms while
+  animating. Above 240 Hz it uses a whole fraction of the rate (360 → 180), never a fixed cap,
+  because a cap that does not divide the refresh rate makes motion judder.
 
 ## Phone & Watch
 

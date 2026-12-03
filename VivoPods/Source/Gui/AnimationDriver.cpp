@@ -25,9 +25,12 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QTimer>
+#include <QWindow>
 
 #if defined APD_OS_WIN
     #include <Windows.h>
+
+    #include <QtGui/qscreen_platform.h>
 #endif
 
 #include "../Logger.h"
@@ -35,6 +38,78 @@
 namespace Gui {
 
 namespace {
+
+using namespace std::chrono_literals;
+
+// How often a running driver looks again at which screens our windows are on.
+constexpr auto kScreenCheckInterval = 100ms;
+// How long the rates read from the active display paths are trusted.
+constexpr auto kPreciseRatesLifetime = 5s;
+
+#if defined APD_OS_WIN
+// The refresh rate of every active display path, keyed by its GDI device name ("\\.\DISPLAY1").
+// Unlike the integer `DEVMODE` frequency, the path's rational rate tells 59.94 Hz from 60 Hz:
+// ticking at 60 on a 59.94 Hz screen puts two ticks into one refresh every 17 seconds.
+std::vector<std::pair<QString, qreal>> ActiveDisplayPathRates()
+{
+    // The configuration can change between the size query and the query itself.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        UINT32 pathCount = 0, modeCount = 0;
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) !=
+            ERROR_SUCCESS)
+        {
+            return {};
+        }
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
+        const auto status = QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(), &modeCount, modes.data(), nullptr);
+        if (status == ERROR_INSUFFICIENT_BUFFER) {
+            continue;
+        }
+        if (status != ERROR_SUCCESS) {
+            return {};
+        }
+
+        std::vector<std::pair<QString, qreal>> rates;
+        for (UINT32 i = 0; i < pathCount; ++i) {
+            const auto &path = paths[i];
+            const auto rate = path.targetInfo.refreshRate;
+            if (rate.Denominator == 0) {
+                continue;
+            }
+            const qreal hz = static_cast<qreal>(rate.Numerator) / rate.Denominator;
+            if (hz <= 1.0) {
+                continue;
+            }
+            DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
+            source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            source.header.size = sizeof(source);
+            source.header.adapterId = path.sourceInfo.adapterId;
+            source.header.id = path.sourceInfo.id;
+            if (DisplayConfigGetDeviceInfo(&source.header) == ERROR_SUCCESS) {
+                rates.emplace_back(QString::fromWCharArray(source.viewGdiDeviceName), hz);
+            }
+        }
+        return rates;
+    }
+    return {};
+}
+
+QString GdiDeviceName(QScreen *screen)
+{
+    const auto *native = screen->nativeInterface<QNativeInterface::QWindowsScreen>();
+    if (native == nullptr) {
+        return {};
+    }
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(native->handle(), &info)) {
+        return {};
+    }
+    return QString::fromWCharArray(info.szDevice);
+}
+#endif
 
 #if defined APD_OS_WIN
 // Sleeps until `deadline` on a high-resolution waitable timer (Windows 10 1803+), which wakes
@@ -99,21 +174,25 @@ public:
 
 AnimationDriver::AnimationDriver(QObject *parent) : QAnimationDriver{parent}
 {
-
-    const auto watch = [this](QScreen *screen) {
-        connect(screen, &QScreen::refreshRateChanged, this, &AnimationDriver::UpdateInterval);
+    const auto changed = [this] {
+        ForgetPreciseRates();
+        UpdateInterval();
+    };
+    const auto watch = [this, changed](QScreen *screen) {
+        connect(screen, &QScreen::refreshRateChanged, this, changed);
     };
     for (auto *screen : QGuiApplication::screens()) {
         watch(screen);
     }
-    connect(qApp, &QGuiApplication::screenAdded, this, [this, watch](QScreen *screen) {
+    connect(qApp, &QGuiApplication::screenAdded, this, [watch, changed](QScreen *screen) {
         watch(screen);
-        UpdateInterval();
+        changed();
     });
-    connect(qApp, &QGuiApplication::screenRemoved, this, [this] {
+    connect(qApp, &QGuiApplication::screenRemoved, this, [this, changed] {
         // Removal is reported before the screen leaves the list.
-        QTimer::singleShot(0, this, &AnimationDriver::UpdateInterval);
+        QTimer::singleShot(0, this, changed);
     });
+    connect(qApp, &QGuiApplication::primaryScreenChanged, this, &AnimationDriver::UpdateInterval);
 
     UpdateInterval();
 
@@ -129,24 +208,75 @@ AnimationDriver::~AnimationDriver()
     }
 }
 
-qreal AnimationDriver::FramesPerSecondFor(const QList<qreal> &refreshRates)
+qreal AnimationDriver::FramesPerSecondFor(qreal refreshRate)
+{
+    if (!(refreshRate > 1.0)) {
+        return kDefaultFramesPerSecond;
+    }
+    // Above the cap, tick on every second (third…) refresh rather than at the cap itself: 120
+    // ticks on a 144 Hz screen would show some states for one refresh and others for two.
+    const auto divisor = (std::max)(1.0, std::ceil(refreshRate / kMaxFramesPerSecond - 1e-6));
+    return refreshRate / divisor;
+}
+
+qreal AnimationDriver::FramesPerSecondForScreens(const QList<qreal> &refreshRates)
 {
     qreal fastest = 0.0;
     for (const auto rate : refreshRates) {
         fastest = (std::max)(fastest, rate);
     }
-    return std::clamp(fastest, kMinFramesPerSecond, kMaxFramesPerSecond);
+    return FramesPerSecondFor(fastest);
+}
+
+void AnimationDriver::ForgetPreciseRates()
+{
+    _preciseRates.clear();
+    _preciseRatesAge.invalidate();
+}
+
+qreal AnimationDriver::RefreshRateOf(QScreen *screen)
+{
+#if defined APD_OS_WIN
+    if (!_preciseRatesAge.isValid() || _preciseRatesAge.durationElapsed() >= kPreciseRatesLifetime)
+    {
+        _preciseRates = ActiveDisplayPathRates();
+        _preciseRatesAge.start();
+    }
+    const auto device = GdiDeviceName(screen);
+    for (const auto &[name, rate] : _preciseRates) {
+        if (!device.isEmpty() && name == device) {
+            return rate;
+        }
+    }
+#endif
+    return screen->refreshRate();
 }
 
 void AnimationDriver::UpdateInterval()
 {
+    _lastCheck.start();
+
+    // The screens our windows are on; an animation in a hidden window is not seen anywhere.
     QList<qreal> rates;
-    for (const auto *screen : QGuiApplication::screens()) {
-        rates.append(screen->refreshRate());
+    for (auto *window : QGuiApplication::topLevelWindows()) {
+        if (window->isVisible() && window->screen() != nullptr) {
+            rates.append(RefreshRateOf(window->screen()));
+        }
     }
-    _framesPerSecond = FramesPerSecondFor(rates);
+    if (rates.isEmpty()) {
+        if (auto *primary = QGuiApplication::primaryScreen(); primary != nullptr) {
+            rates.append(RefreshRateOf(primary));
+        }
+    }
+
+    const auto framesPerSecond = FramesPerSecondForScreens(rates);
+    if (_rateKnown && std::abs(framesPerSecond - _framesPerSecond) < 0.001) {
+        return;
+    }
+    _rateKnown = true;
+    _framesPerSecond = framesPerSecond;
     _periodNs = static_cast<int64_t>(std::llround(1e9 / _framesPerSecond));
-    LOG(Info, "Animations run at {:.0f} frames per second.", _framesPerSecond);
+    LOG(Info, "Animations run at {:.3f} frames per second.", _framesPerSecond);
 }
 
 qint64 AnimationDriver::elapsed() const
@@ -159,6 +289,8 @@ qint64 AnimationDriver::elapsed() const
 
 void AnimationDriver::start()
 {
+    UpdateInterval();
+    _frames = 0;
     _clock.start();
     QAnimationDriver::start();
     {
@@ -175,15 +307,28 @@ void AnimationDriver::stop()
         _running = false;
     }
     QAnimationDriver::stop();
+    if (_clock.isValid()) {
+        const auto ms = _clock.elapsed();
+        if (ms > 0) {
+            LOG(Debug, "Animations ran {} frames in {} ms ({:.1f} fps, target {:.1f}).", _frames,
+                ms, _frames * 1000.0 / ms, _framesPerSecond);
+        }
+    }
     _clock.invalidate();
 }
 
 void AnimationDriver::Tick()
 {
     _tickQueued = false;
-    if (isRunning()) {
-        advance();
+    if (!isRunning()) {
+        return;
     }
+    // A window shown after its animation started, or dragged to another screen while animating.
+    if (!_lastCheck.isValid() || _lastCheck.durationElapsed() >= kScreenCheckInterval) {
+        UpdateInterval();
+    }
+    ++_frames;
+    advance();
 }
 
 void AnimationDriver::RunTicker(std::stop_token stopToken)

@@ -201,7 +201,8 @@ bool ApdApplication::Prepare(int argc, char *argv[])
     // stylesheet consistent across every control. It must be set before any widget exists.
     setStyle(QStyleFactory::create("Fusion"));
 
-    // Animations follow the display's refresh rate (up to 120 Hz) instead of Qt's fixed 60 Hz.
+    // Animations follow the refresh rate of the screen our windows are on (59.94, 144, 240 Hz…)
+    // instead of Qt's fixed 60 Hz.
     (new Gui::AnimationDriver{this})->install();
 
     setFont(Gui::Theme::ApplicationFont(QLocale{}));

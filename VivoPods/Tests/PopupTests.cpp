@@ -405,12 +405,25 @@ void PopupTests::DrawsTheEarbudsInTheirColor()
 void PopupTests::AnimatesAtTheDisplayRefreshRate()
 {
     using Gui::AnimationDriver;
-    QCOMPARE(AnimationDriver::FramesPerSecondFor({180.0}), 120.0);
-    QCOMPARE(AnimationDriver::FramesPerSecondFor({59.94, 144.0}), 120.0);
-    QCOMPARE(AnimationDriver::FramesPerSecondFor({100.0}), 100.0);
-    QCOMPARE(AnimationDriver::FramesPerSecondFor({60.0}), 60.0);
-    QCOMPARE(AnimationDriver::FramesPerSecondFor({30.0}), 60.0);
-    QCOMPARE(AnimationDriver::FramesPerSecondFor({}), 60.0);
+    // The screen's own rate, also above 120 Hz and also fractional.
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(59.94), 59.94);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(60.0), 60.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(100.0), 100.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(143.97), 143.97);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(165.0), 165.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(240.0), 240.0);
+    // Ticks no faster than the screen shows them.
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(30.0), 30.0);
+    // Above the cap, a whole fraction of the rate, so every tick still lands on a refresh.
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(360.0), 180.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(480.0), 240.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(500.0), 500.0 / 3);
+    // Windows reports 0 or 1 for "hardware default".
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(0.0), 60.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondFor(1.0), 60.0);
+    // Windows on several screens: the fastest of them.
+    QCOMPARE(AnimationDriver::FramesPerSecondForScreens({59.94, 144.0}), 144.0);
+    QCOMPARE(AnimationDriver::FramesPerSecondForScreens({}), 60.0);
 
     // Like the application: the driver was installed at start and sat idle for a while. Two
     // animations in a row must each play out in full; an `elapsed` counted from construction
